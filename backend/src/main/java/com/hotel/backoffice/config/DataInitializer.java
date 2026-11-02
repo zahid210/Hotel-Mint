@@ -43,6 +43,8 @@ public class DataInitializer implements CommandLineRunner {
     @Value("${app.admin.nombre:Zahid Matos}")           private String adminNombre;
     @Value("${app.admin.password:}")                    private String adminPassword;
     @Value("${app.seed-demo:false}")                    private boolean seedDemo;
+    @Value("${APP_DEMO_RECEPCION_PASSWORD:}")           private String demoRecepcionPassword;
+    @Value("${APP_DEMO_LIMPIEZA_PASSWORD:}")            private String demoLimpiezaPassword;
 
     @Override
     public void run(String... args) {
@@ -51,6 +53,11 @@ public class DataInitializer implements CommandLineRunner {
 
         List<Usuario> usuarios = seedUsuarios();
         if (seedDemo) {
+            if (usuarios.isEmpty()) {
+                log.warn("app.seed-demo=true pero no hay usuarios: "
+                        + "no se sembraron datos de demostración.");
+                return;
+            }
             log.info("Sembrando datos ficticios de demostración (reservas, huéspedes, pedidos)...");
             seedDemoOperacion(usuarios);
         } else {
@@ -135,6 +142,12 @@ public class DataInitializer implements CommandLineRunner {
             log.warn("No se creó el usuario administrador inicial: "
                     + "define APP_ADMIN_PASSWORD (perfil local/docker).");
         } else {
+            try {
+                com.hotel.backoffice.security.PasswordPolicy.validar(adminPassword);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalStateException(
+                        "APP_ADMIN_PASSWORD no cumple la política: " + e.getMessage(), e);
+            }
             usuarioRepo.save(Usuario.builder()
                     .nombre(adminNombre)
                     .email(adminEmail)
@@ -146,22 +159,36 @@ public class DataInitializer implements CommandLineRunner {
         }
 
         if (seedDemo) {
-            log.warn("app.seed-demo=true: Creando usuarios demo (recepción/limpieza) con credenciales por defecto.");
-            usuarioRepo.save(Usuario.builder()
-                    .nombre("María Quispe")
-                    .email("recep@hotel.com")
-                    .password(encoder.encode("recep123"))
-                    .rol(Rol.RECEPCIONISTA)
-                    .activo(true)
-                    .build());
+            if (demoRecepcionPassword == null || demoRecepcionPassword.isBlank()
+                    || demoLimpiezaPassword == null || demoLimpiezaPassword.isBlank()) {
+                log.warn("app.seed-demo=true pero faltan APP_DEMO_RECEPCION_PASSWORD "
+                        + "y/o APP_DEMO_LIMPIEZA_PASSWORD: no se crean usuarios demo.");
+            } else {
+                try {
+                    com.hotel.backoffice.security.PasswordPolicy.validar(demoRecepcionPassword);
+                    com.hotel.backoffice.security.PasswordPolicy.validar(demoLimpiezaPassword);
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalStateException(
+                            "Las contraseñas demo no cumplen la política: " + e.getMessage(), e);
+                }
+                log.warn("app.seed-demo=true: Creando usuarios demo (recepción/limpieza). "
+                        + "No usar en producción.");
+                usuarioRepo.save(Usuario.builder()
+                        .nombre("María Quispe")
+                        .email("recep@hotel.com")
+                        .password(encoder.encode(demoRecepcionPassword))
+                        .rol(Rol.RECEPCIONISTA)
+                        .activo(true)
+                        .build());
 
-            usuarioRepo.save(Usuario.builder()
-                    .nombre("Juan Huamán")
-                    .email("limp@hotel.com")
-                    .password(encoder.encode("limp123"))
-                    .rol(Rol.LIMPIEZA)
-                    .activo(true)
-                    .build());
+                usuarioRepo.save(Usuario.builder()
+                        .nombre("Juan Huamán")
+                        .email("limp@hotel.com")
+                        .password(encoder.encode(demoLimpiezaPassword))
+                        .rol(Rol.LIMPIEZA)
+                        .activo(true)
+                        .build());
+            }
         }
 
         return usuarioRepo.findAll();

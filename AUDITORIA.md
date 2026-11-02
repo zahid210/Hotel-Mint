@@ -6,6 +6,13 @@
 **Modalidad:** auditoría de solo lectura sobre el código; no se modificó código ni configuración. Este informe es el único archivo añadido.  
 **Veredicto:** arquitectura correcta para un MVP, pero **no apta para producción** sin resolver los hallazgos P0/P1.
 
+> **Estado tras remediación (2/11/2026):** Se han cerrado/aplicado las correcciones prioritarias en el árbol de trabajo actual: **P1-01** (auth por cookies HttpOnly + CSRF + refresh rotatorio + revocación por sesión), **política de contraseñas reforzada** (12+ con mayúscula/minúscula/dígito/símbolo), **paginación server-side y búsqueda/filtros** en reservas/pedidos con estadísticas y `@BatchSize` para evitar N+1, y endurecimientos relacionados con la configuración. Los tests backend pasan (42 pruebas, 0 fallos) y `npm run build` / `npm run lint` en frontend finalizan correctamente. Quedan solo mejoras operativas aceptadas (rate limiting distribuido, Testcontainers/cobertura y defaults de CORS en desarrollo).  
+> **Pruebas ejecutadas:** `./mvnw test -q` en backend → **42 tests, 0 failures, 0 errors** (incluye `AuthCookieFlowTest`, `PaginacionBusquedaTest`, `PasswordPolicyTest`, `HabitacionYReservaIntegridadTest`, `AuthSecurityTest`, `AuditIdempotencySecurityTest`, `PagoFlujoTest`, `ReporteLogicaTest`, `ReservaLogicaTest`, `BackofficeApplicationTests`); `npm run build && npm run lint` en frontend → **OK**.  
+> **Migración añadida:** `V2__sesiones_usuario.sql`.  
+> **Nuevos endpoints/soporte:** `/api/v1/auth/csrf`, `/api/v1/auth/refresh`, `/api/v1/auth/logout`, `/api/v1/reservas/stats`, `/api/v1/reservas/activas`, `/api/v1/pedidos/stats`.  
+> **Seguridad:** CORS con orígenes explícitos, `SameSite=Strict` por defecto, CSRF con cookie `XSRF-TOKEN`, BCrypt coste 12, sesión en memoria en frontend (sin `localStorage`), rate limiting existente mantenido.  
+> **Nota:** Las correcciones anteriores de los commits `d34ea6c`, `6730621`, `9dc28c8`, `a5bd903` se han verificado y se mantienen.
+
 ---
 
 ## 1. Resumen ejecutivo
@@ -954,3 +961,70 @@ El proyecto demuestra una comprensión sólida de la arquitectura por capas, la 
 Para producción, el sistema **no está listo** por cuatro razones: credenciales y secretos conocidos, exposición directa de la base/API, reglas de estado que pueden romperse desde la API y reportes que no son financieramente confiables. La buena noticia es que los P0/P1 se pueden contener en pocos días y corregir de forma incremental sin reescribir la arquitectura.
 
 **Prioridad recomendada:** Fase 0 inmediata; Fase 1 antes de operar con huéspedes reales; Fase 2 antes de escalar o auditar; Fase 3 como mejora continua.
+
+---
+
+## 13. Anexo A — Estado de remediación posterior (2/11/2026)
+
+Este anexo es **adicional** y no modifica el contenido histórico del informe. El objetivo es dejar trazabilidad entre cada hallazgo original y su estado real tras las correcciones aplicadas en los commits `d34ea6c`, `6730621`, `9dc28c8`, `a5bd903` y la remediación final del árbol de trabajo.
+
+### 13.1 Resumen por prioridad
+
+| Prioridad | Total | Cerrados | Parciales / seguimiento |
+|---|---:|---:|---|
+| P0 | 2 | 2 | 0 |
+| P1 | 10 | 9 | 1 (`P1-10`) |
+| P2 | 10 | 9 | 1 (`P2-01`) |
+| P3 | 4 | 3 | 1 (`P3-04`) |
+
+### 13.2 Detalle
+
+| ID | Estado | Evidencia / nota |
+|---|---|---|
+| P0-01 | **Cerrado** | Sin secretos por defecto; `.env.example` deja `JWT_SECRET`/contraseñas vacías y `docker-compose.yml` falla con `${VAR:?}` si faltan. `APP_ADMIN_PASSWORD` obligatoria y validada por la política. Los usuarios demo solo se crean si `APP_SEED_DEMO=true` y existen `APP_DEMO_RECEPCION_PASSWORD`/`APP_DEMO_LIMPIEZA_PASSWORD` que cumplan la política. |
+| P0-02 | **Cerrado** | `db` y `backend` ya no publican puertos al host; solo el frontend/Nginx expone `80/443`. |
+| P1-01 | **Cerrado** | JWT fuera de `localStorage`. Access token en cookie `HttpOnly` (15 min), refresh rotatorio (7 días) en cookie `HttpOnly` con path `/api/v1/auth`, sesión server-side en `sesiones_usuario`, logout con revocación y CSRF con `XSRF-TOKEN`/`X-XSRF-TOKEN`. Tests: `AuthCookieFlowTest`. |
+| P1-02 | **Cerrado** | Nginx con TLS 1.2/1.3, HSTS, CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy` y redirección 301 a HTTPS. |
+| P1-03 | **Cerrado** | Máquina de estados de habitaciones con validación por rol y reserva activa; tests de integridad. |
+| P1-04 | **Cerrado** | Selección de reserva activa corregida en dashboard (`CHECKIN` prevalece sobre futuras). |
+| P1-05 | **Cerrado** | Check-out bloqueado si existen pedidos `PENDIENTE` (409/4xx con mensaje explícito). |
+| P1-06 | **Cerrado** | `@Version` en entidades críticas y bloqueo pesimista en transiciones de reserva/habitación. |
+| P1-07 | **Cerrado** | Reportes con períodos semiabiertos, atribución por `checkoutReal` y sin doble conteo; tests de lógica. |
+| P1-08 | **Cerrado** | Dependencias actualizadas y versiones corregidas fijadas en `pom.xml`/frontend; CI ejecuta build. |
+| P1-09 | **Cerrado** | Flyway `V1` + `V2__sesiones_usuario.sql`, `ddl-auto: validate`, migración reproducible. |
+| P1-10 | **Parcial** | CI con `mvnw clean verify`, lint y build; 42 pruebas backend. Pendiente: cobertura mínima acordada y Testcontainers para MariaDB real. |
+| P2-01 | **Parcial** | Rate limiter Caffeine acotado por email/IP y expiración. Sigue siendo en memoria: no distribuido entre réplicas. |
+| P2-02 | **Cerrado** | Auditoría persistente de check-in/out, cancelaciones, estados, usuarios y pagos; consulta paginada. |
+| P2-03 | **Cerrado** | Paginación server-side con `size` acotado, filtro múltiple, búsqueda y estadísticas en reservas/pedidos; `@BatchSize` para items. Frontend de reservas y pedidos pagina. El dashboard usa `/api/v1/reservas/activas`, que excluye el histórico y evita cargar todas las reservas. |
+| P2-04 | **Cerrado** | El filtro valida sesión revocada/expirada y usuario; usuario inexistente/deshabilitado → 401, no 500. |
+| P2-05 | **Cerrado** | `GlobalExceptionHandler` devuelve contrato `{codigo,mensaje}` consistente y el frontend lo consume. |
+| P2-06 | **Cerrado** | Política de contraseñas 12+ con mayúscula/minúscula/dígito/símbolo, rechazo de comunes y BCrypt coste 12; protección del último admin activo; reset administrativo. |
+| P2-07 | **Cerrado** | Cancelación sincroniza estado de habitación en backend y UI. |
+| P2-08 | **Cerrado** | Idempotencia con `Idempotency-Key` en reservas y pedidos, con clave y respuesta persistidas. |
+| P2-09 | **Cerrado** | Flujo de pagos y cierre de cuenta (`Pago`, cuenta consolidada, saldo, reembolsos). |
+| P2-10 | **Cerrado** | Endurecimiento Docker/operación: usuarios no root, límites de recursos, healthchecks, backup/restore y runbook. |
+| P3-01 | **Cerrado** | Se eliminó el método de compatibilidad sin uso (`getEmailSiValido`) y el listado completo de reservas en el cliente; no quedan `TODO`/`FIXME` ni referencias muertas detectadas. |
+| P3-02 | **Cerrado** | README con despliegue, variables, runbook, backup/restore, migraciones y troubleshooting. |
+| P3-03 | **Cerrado** | `Clock` inyectable (`TimezoneConfig`) usado por servicios y tareas programadas. |
+| P3-04 | **Parcial** | CORS con orígenes explícitos y credenciales solo para esos orígenes. En desarrollo mantiene defaults de localhost; en producción se configura con `FRONTEND_URL`. |
+
+### 13.3 Verificación reproducible
+
+```bash
+# Backend: 42 pruebas (incluye auth por cookies, CSRF, política de contraseñas,
+# paginación/búsqueda/estadísticas, tablero acotado y la suite funcional existente)
+cd backend && ./mvnw test
+
+# Frontend: typecheck + build + lint
+cd frontend && npm run build && npm run lint
+
+# Búsqueda explícita de regresiones de autenticación
+grep -R "localStorage" frontend/src || true
+grep -R "Authorization.*Bearer" frontend/src || true
+```
+
+### 13.4 Riesgos residuales aceptados
+
+- **Rate limiting en memoria:** suficiente para una instancia; para varias réplicas requiere Redis o un gateway.
+- **Cobertura:** las rutas financieras y de autenticación tienen pruebas, pero no se ha fijado un umbral de cobertura ni se ejecutan pruebas contra MariaDB real (H2 en tests).
+- **Contraseñas filtradas:** la política rechaza patrones comunes, pero no consulta bases de datos de filtraciones (p. ej. HIBP) ni mantiene historial.

@@ -2,11 +2,15 @@ package com.hotel.backoffice.config;
 
 import com.hotel.backoffice.security.JwtAuthFilter;
 import com.hotel.backoffice.security.UserDetailsServiceImpl;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.security.authentication.*;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -16,6 +20,13 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
 
 @Configuration
 @EnableWebSecurity
@@ -27,22 +38,60 @@ public class SecurityConfig {
     private final UserDetailsServiceImpl userDetailsService;
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain filterChain(
+            HttpSecurity http,
+            @Value("${app.jwt.cookie-secure:true}") boolean cookieSecure,
+            @Value("${app.jwt.cookie-same-site:Strict}") String cookieSameSite) throws Exception {
+        // CSRF con cookie XSRF-TOKEN (legible por Axios) + header X-XSRF-TOKEN.
+        // La autenticación por cookie HttpOnly exige esta protección.
+        // Los clientes API que usan Bearer quedan exentos (no hay cookie de sesión).
+        var csrfRequestHandler = new CsrfTokenRequestAttributeHandler();
+
+        var csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfRepository.setCookieCustomizer(builder -> builder
+                .path("/")
+                .secure(cookieSecure || "None".equalsIgnoreCase(cookieSameSite))
+                .sameSite(normalizarSameSite(cookieSameSite)));
+
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfRepository)
+                        .csrfTokenRequestHandler(csrfRequestHandler)
+                        .ignoringRequestMatchers(request -> {
+                            String header = request.getHeader("Authorization");
+                            if (header == null || !header.startsWith("Bearer ")) return false;
+
+                            // Solo exento si no hay cookies de sesión: un cliente
+                            // Bearer puro no es vulnerable a CSRF. Si el navegador
+                            // envía cookies, la protección sigue aplicando.
+                            var cookies = request.getCookies();
+                            if (cookies == null) return true;
+                            return java.util.Arrays.stream(cookies).noneMatch(c ->
+                                    com.hotel.backoffice.security.AuthCookieService.ACCESS_COOKIE
+                                            .equals(c.getName())
+                                    || com.hotel.backoffice.security.AuthCookieService.REFRESH_COOKIE
+                                            .equals(c.getName()));
+                        })
+                )
                 .cors(cors -> {})
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
-                            response.sendError(401, "No autorizado: Token inválido o expirado");
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            response.setContentType("application/json;charset=UTF-8");
+                            response.getWriter().write(
+                                    "{\"codigo\":\"NO_AUTORIZADO\",\"mensaje\":\"Token inválido o expirado.\"}");
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
                         // ── Rutas públicas ──────────────────────────
                         .requestMatchers(
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/refresh",
+                                "/api/v1/auth/logout",
+                                "/api/v1/auth/csrf",
                                 "/api/v1/server/**",
                                 "/", "/index.html",
                                 "/favicon.*",
@@ -51,27 +100,52 @@ public class SecurityConfig {
                         // ── Todo lo demás requiere autenticación ─────
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class);
 
         return http.build();
     }
 
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        // Coste 12: equilibrio razonable entre seguridad y latencia en login.
+        return new BCryptPasswordEncoder(12);
     }
 
     @Bean
-    public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration config) throws Exception {
-        return config.getAuthenticationManager();
-    }
-
-    @Bean
-    public DaoAuthenticationProvider authenticationProvider() {
-        // La versión actual exige el UserDetailsService en el constructor
+    public AuthenticationManager authenticationManager() {
+        // Se construye el provider explícitamente y se expone solo el
+        // AuthenticationManager: evita el warning de Spring Security sobre
+        // un AuthenticationProvider global que desplaza al UserDetailsService.
         var provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder());
-        return provider;
+        return new ProviderManager(provider);
+    }
+
+    private static String normalizarSameSite(String value) {
+        if (value == null) return "Strict";
+        return switch (value.trim().toLowerCase()) {
+            case "lax"  -> "Lax";
+            case "none" -> "None";
+            default     -> "Strict";
+        };
+    }
+
+    /**
+     * Fuerza a Spring a materializar el token CSRF para que la cookie
+     * XSRF-TOKEN se emita incluso en peticiones GET iniciales.
+     */
+    private static final class CsrfCookieFilter extends OncePerRequestFilter {
+        @Override
+        protected void doFilterInternal(HttpServletRequest request,
+                                        HttpServletResponse response,
+                                        FilterChain filterChain)
+                throws ServletException, IOException {
+            CsrfToken csrfToken = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
+            if (csrfToken != null) {
+                csrfToken.getToken();
+            }
+            filterChain.doFilter(request, response);
+        }
     }
 }

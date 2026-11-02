@@ -6,6 +6,7 @@ import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.UsuarioRepository;
+import com.hotel.backoffice.security.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,9 +38,7 @@ public class UsuarioService {
         if (repo.findByEmail(dto.email()).isPresent()) {
             throw new IllegalArgumentException("El email ya está registrado.");
         }
-        if (dto.password() == null || dto.password().length() < 12) {
-            throw new IllegalArgumentException("La contraseña debe tener al menos 12 caracteres.");
-        }
+        PasswordPolicy.validar(dto.password());
 
         Rol rol = parseRol(dto.rol());
 
@@ -93,9 +92,7 @@ public class UsuarioService {
     public UsuarioResponseDTO resetPassword(UUID id, PasswordDTO dto) {
         Usuario u = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
-        if (dto.password() == null || dto.password().length() < 12) {
-            throw new IllegalArgumentException("La contraseña debe tener al menos 12 caracteres.");
-        }
+        PasswordPolicy.validar(dto.password());
         u.setPassword(encoder.encode(dto.password()));
         Usuario guardado = repo.save(u);
         auditoriaService.registrar("RESET_PASSWORD", "Usuario", guardado.getId(),

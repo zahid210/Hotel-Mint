@@ -3,12 +3,18 @@ import { formatSoles } from '@/lib/format'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ErrorBanner, ToolbarActions } from '@/components/ui'
-import { pedidoService, Pedido, LABEL_ESTADO, ItemPedido } from '@/services/pedidoService'
-import { menuService, MenuItem, LABEL_CATEGORIA, CATEGORIAS } from '@/services/menuService'
-import { reservaService, Reserva } from '@/services/reservaService'
+import { pedidoService, type Pedido, type PedidoStats, LABEL_ESTADO, type ItemPedido } from '@/services/pedidoService'
+import { menuService, type MenuItem, LABEL_CATEGORIA, CATEGORIAS } from '@/services/menuService'
+import { reservaService, type Reserva } from '@/services/reservaService'
 import { capitalizar } from '@/lib/format'
 
 type Filtro = 'TODOS' | 'PENDIENTE' | 'ENTREGADO' | 'CANCELADO'
+
+const PAGE_SIZE = 20
+
+const STATS_VACIAS: PedidoStats = {
+    todos: 0, pendiente: 0, entregado: 0, cancelado: 0,
+}
 
 const CONST_ESTADO = {
     PENDIENTE: { label: 'Pendiente', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -26,12 +32,17 @@ interface Props {
 }
 
 export function PedidosPage({ onMensaje }: Props) {
-    const [pedidos,   setPedidos]   = useState<Pedido[]>([])
-    const [cargando,  setCargando]  = useState(true)
-    const [error,     setError]     = useState<string | null>(null)
-    const [filtro,    setFiltro]    = useState<Filtro>('TODOS')
-    const [busqueda,  setBusqueda]  = useState('')
-    const [accionId,  setAccionId]  = useState<string | null>(null)
+    const [pedidos,      setPedidos]      = useState<Pedido[]>([])
+    const [stats,        setStats]        = useState<PedidoStats>(STATS_VACIAS)
+    const [cargando,     setCargando]     = useState(true)
+    const [error,        setError]        = useState<string | null>(null)
+    const [filtro,       setFiltro]       = useState<Filtro>('TODOS')
+    const [busqueda,     setBusqueda]     = useState('')
+    const [busquedaAplicada, setBusquedaAplicada] = useState('')
+    const [page,         setPage]         = useState(0)
+    const [totalPages,   setTotalPages]   = useState(0)
+    const [totalElements, setTotalElements] = useState(0)
+    const [accionId,     setAccionId]     = useState<string | null>(null)
 
     const [modalAbierto, setModalAbierto] = useState(false)
     const [reservas,     setReservas]     = useState<Reserva[]>([])
@@ -43,38 +54,56 @@ export function PedidosPage({ onMensaje }: Props) {
     const [errorForm,    setErrorForm]    = useState<string | null>(null)
     const [catSel,       setCatSel]       = useState<string>('TODAS')
 
+    // Debounce de búsqueda: evita una consulta por pulsación.
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const texto = busqueda.trim()
+            setBusquedaAplicada(prev => (prev === texto ? prev : texto))
+            setPage(0)
+        }, 300)
+        return () => window.clearTimeout(timer)
+    }, [busqueda])
+
     const cargar = useCallback(async () => {
         try {
             setCargando(true)
             setError(null)
-            setPedidos(await pedidoService.listar())
+            const [pagina, estadisticas] = await Promise.all([
+                pedidoService.listarPaginado({
+                    page,
+                    size:   PAGE_SIZE,
+                    estado: filtro === 'TODOS' ? undefined : filtro,
+                    q:      busquedaAplicada,
+                }),
+                pedidoService.estadisticas(),
+            ])
+            setPedidos(pagina.content)
+            setTotalPages(pagina.totalPages)
+            setTotalElements(pagina.totalElements)
+            setStats(estadisticas)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
         } finally {
             setCargando(false)
         }
-    }, [])
+    }, [page, filtro, busquedaAplicada])
 
     useEffect(() => { void cargar() }, [cargar])
 
-    const stats = useMemo(() => ({
-        todos:     pedidos.length,
-        pendiente: pedidos.filter(p => p.estado === 'PENDIENTE').length,
-        entregado: pedidos.filter(p => p.estado === 'ENTREGADO').length,
-        cancelado: pedidos.filter(p => p.estado === 'CANCELADO').length,
-    }), [pedidos])
+    const cambiarFiltro = (nuevo: Filtro) => {
+        setFiltro(nuevo)
+        setPage(0)
+    }
 
-    const filtrados = useMemo(() => {
-        let lista = [...pedidos]
-        if (filtro !== 'TODOS') lista = lista.filter(p => p.estado === filtro)
-        const q = busqueda.toLowerCase().trim()
-        if (q) lista = lista.filter(p =>
-            p.habitacionNumero.includes(q) ||
-            p.nombreHuesped.toLowerCase().includes(q)
-        )
-        return lista
-    }, [pedidos, filtro, busqueda])
+    // Tras crear/cambiar un pedido se vuelve a la primera página para verlo.
+    const recargarDesdeInicio = useCallback(async () => {
+        if (page === 0) {
+            await cargar()
+        } else {
+            setPage(0)
+        }
+    }, [page, cargar])
 
     const abrirNuevo = async () => {
         setModalAbierto(true)
@@ -85,7 +114,7 @@ export function PedidosPage({ onMensaje }: Props) {
         setCatSel('TODAS')
         try {
             const [todas, productos] = await Promise.all([
-                reservaService.listarTodas(),
+                reservaService.listarActivas(),
                 menuService.listar(true),
             ])
             setReservas(todas.filter(r => r.estado === 'CHECKIN'))
@@ -130,7 +159,7 @@ export function PedidosPage({ onMensaje }: Props) {
             })
             setModalAbierto(false)
             onMensaje('Pedido registrado — pendiente de entrega')
-            await cargar()
+            await recargarDesdeInicio()
         } catch (e: unknown) {
             setErrorForm(e instanceof Error ? e.message : 'Error al registrar pedido')
         } finally {
@@ -149,7 +178,7 @@ export function PedidosPage({ onMensaje }: Props) {
                         ? ' — se quitó del consumo'
                         : '')
             )
-            await cargar()
+            await recargarDesdeInicio()
         } catch (e: unknown) {
             if (!esSesionExpirada(e)) {
                 onMensaje(e instanceof Error ? e.message : 'Error al cambiar estado')
@@ -205,7 +234,7 @@ export function PedidosPage({ onMensaje }: Props) {
                     ] as { id: Filtro; label: string }[]).map(t => (
                         <button
                             key={t.id}
-                            onClick={() => setFiltro(t.id)}
+                            onClick={() => cambiarFiltro(t.id)}
                             className={`t-seg-btn ${filtro === t.id ? 't-seg-btn--active' : ''}`}
                         >
                             {t.label}
@@ -230,15 +259,23 @@ export function PedidosPage({ onMensaje }: Props) {
             </div>
 
             {error && (
-                <ErrorBanner>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
             )}
 
             {/* ── Tabla ─────────────────────────────────────── */}
             <div className="flex-1 min-h-0 overflow-auto t-card">
-                {filtrados.length === 0 ? (
+                {pedidos.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <div className="text-3xl opacity-10">○</div>
                         <div className="text-[13px]">No hay pedidos</div>
+                        {busquedaAplicada && (
+                            <button
+                                onClick={() => setBusqueda('')}
+                                className="text-apple text-[12px] font-medium hover:underline"
+                            >
+                                Limpiar búsqueda
+                            </button>
+                        )}
                     </div>
                 ) : (
                     <table className="w-full border-collapse text-[13px]">
@@ -251,7 +288,7 @@ export function PedidosPage({ onMensaje }: Props) {
                         </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
-                        {filtrados.map(p => (
+                        {pedidos.map(p => (
                             <tr key={p.id}
                                 className="bg-white hover:bg-gray-50/80 transition-colors">
                                 <td className="t-td font-mono text-gray-400">
@@ -326,8 +363,30 @@ export function PedidosPage({ onMensaje }: Props) {
                 )}
             </div>
 
-            <div className="text-[11px] text-gray-400 text-right flex-shrink-0">
-                {filtrados.length} de {pedidos.length} pedidos
+            <div className="flex items-center justify-between gap-3 flex-shrink-0
+                            text-[11px] text-gray-400">
+                <span>
+                    {totalElements} pedido{totalElements === 1 ? '' : 's'}
+                    {' · '}página {totalPages === 0 ? 0 : page + 1} de {totalPages}
+                </span>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setPage(p => Math.max(0, p - 1))}
+                        disabled={page === 0 || cargando}
+                        className="t-btn-ghost text-[11px] disabled:opacity-30"
+                    >
+                        Anterior
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPage(p => p + 1)}
+                        disabled={page + 1 >= totalPages || cargando}
+                        className="t-btn-ghost text-[11px] disabled:opacity-30"
+                    >
+                        Siguiente
+                    </button>
+                </div>
             </div>
 
             {/* ── Modal nuevo pedido ────────────────────────────── */}

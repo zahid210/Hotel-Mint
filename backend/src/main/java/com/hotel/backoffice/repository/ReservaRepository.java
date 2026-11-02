@@ -55,6 +55,40 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
     @EntityGraph(attributePaths = {"habitacion", "huesped"})
     org.springframework.data.domain.Page<Reserva> findByEstado(EstadoReserva estado, org.springframework.data.domain.Pageable pageable);
 
+    // Reservas relevantes para el tablero: las que están en hotel y las
+    // confirmadas que aún no han terminado. Evita cargar todo el histórico.
+    @Query("""
+        SELECT r FROM Reserva r
+        JOIN FETCH r.habitacion
+        JOIN FETCH r.huesped
+        WHERE r.estado = 'CHECKIN'
+           OR (r.estado = 'CONFIRMADA' AND r.fechaSalida >= :hoy)
+        ORDER BY r.fechaEntrada ASC
+    """)
+    List<Reserva> findActivasParaDashboard(@Param("hoy") LocalDate hoy);
+
+    // Búsqueda paginada con filtros opcionales (estado múltiple + texto).
+    // Solo se hace JOIN FETCH de relaciones to-one para no romper la paginación.
+    @Query("""
+        SELECT r FROM Reserva r
+        JOIN FETCH r.habitacion h
+        JOIN FETCH r.huesped hu
+        WHERE (:sinEstados = true OR r.estado IN :estados)
+          AND (:q = '' OR LOWER(hu.nombre) LIKE :q
+               OR LOWER(hu.apellido) LIKE :q
+               OR LOWER(hu.nroDocumento) LIKE :q
+               OR LOWER(h.numero) LIKE :q)
+    """)
+    org.springframework.data.domain.Page<Reserva> buscar(
+            @Param("sinEstados") boolean sinEstados,
+            @Param("estados") java.util.Collection<EstadoReserva> estados,
+            @Param("q") String q,
+            org.springframework.data.domain.Pageable pageable);
+
+    long countByEstado(EstadoReserva estado);
+
+    long countByEstadoIn(java.util.Collection<EstadoReserva> estados);
+
     // --- Reportes: filtrar en BD en vez de cargar todo ---
 
     // Reservas del período (todo menos canceladas) con solapamiento de fechas

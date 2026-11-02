@@ -21,7 +21,11 @@ app:
   jwt:
     # Sin default: docker-compose exige JWT_SECRET en .env.
     secret:         ${JWT_SECRET}
-    expiration-ms:  ${JWT_EXPIRATION_MS:86400000}
+    expiration-ms:  ${JWT_EXPIRATION_MS:900000}
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    # En producción detrás de HTTPS la cookie debe ser Secure.
+    cookie-secure:  ${JWT_COOKIE_SECURE:true}
+    cookie-same-site: ${JWT_COOKIE_SAME_SITE:Strict}
   timezone: ${APP_TIMEZONE:America/Lima}
   admin:
     email:    ${APP_ADMIN_EMAIL:zahidmatos@hotel.com}

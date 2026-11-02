@@ -1,6 +1,20 @@
-import { api } from './api'
+import { api, type Pagina } from './api'
 
 // ── Tipos ────────────────────────────────────────────────────
+export interface ReservaStats {
+    total:      number
+    activas:    number
+    checkin:    number
+    canceladas: number
+}
+
+export interface ReservaListadoParams {
+    page?:    number
+    size?:    number
+    estados?: Array<Reserva['estado']>
+    q?:       string
+}
+
 export interface Reserva {
     id:               string
     habitacionId:     number
@@ -52,8 +66,22 @@ export interface NuevaReservaForm {
 
 // ── Servicio ─────────────────────────────────────────────────
 export const reservaService = {
-    listarTodas: () =>
-        api.get<Reserva[]>('/reservas').then(r => r.data),
+    /** Reservas en hotel + confirmadas vigentes (tablero, sin histórico). */
+    listarActivas: () =>
+        api.get<Reserva[]>('/reservas/activas').then(r => r.data),
+
+    listarPaginado: (params: ReservaListadoParams = {}) =>
+        api.get<Pagina<Reserva>>('/reservas', {
+            params: {
+                page:    params.page ?? 0,
+                size:    params.size ?? 20,
+                estados: params.estados?.join(','),
+                q:       params.q?.trim() || undefined,
+            },
+        }).then(r => r.data),
+
+    estadisticas: () =>
+        api.get<ReservaStats>('/reservas/stats').then(r => r.data),
 
     crear: (data: NuevaReservaForm, idempotencyKey?: string) => {
         const key = idempotencyKey ?? (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : undefined)

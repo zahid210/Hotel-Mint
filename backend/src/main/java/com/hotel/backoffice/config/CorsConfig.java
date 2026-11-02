@@ -46,10 +46,17 @@ public class CorsConfig {
         config.setAllowedMethods(List.of(
                 "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"
         ));
-        config.setAllowedHeaders(List.of("*"));
-        // P3-04: Con autenticación JWT en cabecera Authorization (Bearer),
-        // allowCredentials debe ser false para prevenir riesgos CSRF y orígenes ambiguos.
-        config.setAllowCredentials(false);
+        // Lista explícita: nunca "*" combinado con credenciales.
+        config.setAllowedHeaders(List.of(
+                "Authorization",
+                "Content-Type",
+                "Accept",
+                "Idempotency-Key",
+                "X-XSRF-TOKEN"
+        ));
+        // Necesario para enviar las cookies HttpOnly de sesión desde el SPA.
+        // Los orígenes siguen siendo explícitos y no se permite "*".
+        config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =

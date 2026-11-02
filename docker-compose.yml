@@ -55,12 +55,17 @@ services:
       DATABASE_USERNAME:      ${DB_USER:-hotel}
       DATABASE_PASSWORD:      "${DB_PASSWORD:?DB_PASSWORD es obligatorio}"
       JWT_SECRET:             "${JWT_SECRET:?JWT_SECRET es obligatorio}"
-      JWT_EXPIRATION_MS:      ${JWT_EXPIRATION_MS:-86400000}
+      JWT_EXPIRATION_MS:      ${JWT_EXPIRATION_MS:-900000}
+      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
+      JWT_COOKIE_SECURE:      ${JWT_COOKIE_SECURE:-true}
+      JWT_COOKIE_SAME_SITE:   ${JWT_COOKIE_SAME_SITE:-Strict}
       APP_TIMEZONE:           ${APP_TIMEZONE:-America/Lima}
       APP_ADMIN_EMAIL:        ${APP_ADMIN_EMAIL:-zahidmatos@hotel.com}
       APP_ADMIN_NOMBRE:       ${APP_ADMIN_NOMBRE:-Zahid Matos}
       APP_ADMIN_PASSWORD:     "${APP_ADMIN_PASSWORD:?APP_ADMIN_PASSWORD es obligatorio}"
       APP_SEED_DEMO:          ${APP_SEED_DEMO:-false}
+      APP_DEMO_RECEPCION_PASSWORD: "${APP_DEMO_RECEPCION_PASSWORD:-}"
+      APP_DEMO_LIMPIEZA_PASSWORD:  "${APP_DEMO_LIMPIEZA_PASSWORD:-}"
       FRONTEND_URL:           ${FRONTEND_URL:-http://localhost,https://localhost,http://localhost:80,https://localhost:443}
     expose:
       - "8080"

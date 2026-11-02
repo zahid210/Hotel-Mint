@@ -22,7 +22,7 @@ Sistema integral para gestión operativa hotelera (PMS / Backoffice) con arquite
                                ▼
         ┌──────────────────────────────────────────────┐
         │       Spring Boot API (Contenedor Backend)   │
-        │  • Java 21 + Spring Security 7 + JWT         │
+        │  • Java 21 + Spring Security 7 + cookies HttpOnly │
         │  • Puerto 8080 (No publicado al host)        │
         │  • Rate Limiter Caffeine (IP + Email)        │
         │  • Auditoría persistente y Claves Idempotentes│
@@ -74,12 +74,29 @@ cp .env.example .env
 | `APP_ADMIN_EMAIL` | Email del administrador principal | `zahidmatos@hotel.com` |
 | `APP_ADMIN_NOMBRE` | Nombre del administrador | `Zahid Matos` |
 | `APP_TIMEZONE` | Zona horaria del hotel | `America/Lima` |
+| `JWT_EXPIRATION_MS` | Duración del access token (ms) | `900000` (15 min) |
+| `JWT_REFRESH_EXPIRATION_MS` | Duración del refresh token rotatorio (ms) | `604800000` (7 días) |
+| `JWT_COOKIE_SECURE` | Exige HTTPS para las cookies de sesión | `true` en producción |
+| `JWT_COOKIE_SAME_SITE` | Política SameSite de las cookies | `Strict` |
+| `FRONTEND_URL` | Orígenes permitidos por CORS (separados por coma) | `https://hotel.example.com` |
 | `FRONTEND_PORT` | Puerto HTTP expuesto | `80` |
 | `FRONTEND_SSL_PORT` | Puerto HTTPS expuesto | `443` |
 | `APP_SEED_DEMO` | Carga de reservas ficticias de prueba | `false` |
+| `APP_DEMO_RECEPCION_PASSWORD` | Contraseña demo recepción (obligatoria si `APP_SEED_DEMO=true`, cumple política) | `''` |
+| `APP_DEMO_LIMPIEZA_PASSWORD` | Contraseña demo limpieza (obligatoria si `APP_SEED_DEMO=true`, cumple política) | `''` |
 
 > [!IMPORTANT]
 > El archivo `docker-compose.yml` utiliza la sintaxis estricta `${VARIABLE:?error}`. Si alguna variable obligatoria está vacía o ausente en `.env`, el arranque fallará de inmediato sin exponer secretos conocidos.
+
+### 3.1 Autenticación y sesión
+
+- El login devuelve **solo datos públicos** (`email`, `nombre`, `rol`). El JWT **nunca** se expone a JavaScript.
+- El **access token** viaja en la cookie `access_token` (`HttpOnly`, `Secure`, `SameSite=Strict`, path `/api`) y dura **15 minutos** por defecto.
+- El **refresh token** viaja en `refresh_token` (`HttpOnly`, path `/api/v1/auth`), dura **7 días** y **rota** en cada renovación. Reutilizar un refresh anterior devuelve `401`.
+- La sesión se persiste en la tabla `sesiones_usuario`. El `logout` marca la sesión como revocada en servidor y limpia ambas cookies.
+- Las peticiones mutantes requieren CSRF: el backend emite la cookie `XSRF-TOKEN` y el frontend la reenvía en `X-XSRF-TOKEN`. Los clientes API con `Authorization: Bearer` quedan exentos.
+- Al recargar la página, el frontend restaura la sesión con `POST /api/v1/auth/refresh`; no guarda tokens en `localStorage`.
+- **Política de contraseñas:** mínimo 12 caracteres, con mayúscula, minúscula, número y símbolo; se rechazan contraseñas comunes/predecibles. Se aplica en backend y se refleja en la UI. Los usuarios demo (`APP_SEED_DEMO=true`) solo se crean con contraseñas explícitas que cumplan la política.
 
 ---
 
@@ -125,12 +142,14 @@ Para restaurar la base de datos desde un archivo de volcado existente:
 ### 5.3 Migraciones de Base de Datos (Flyway)
 El esquema de base de datos es versionado y gestionado mediante Flyway en `backend/src/main/resources/db/migration/`:
 - `V1__init_schema.sql`: Esquema completo inicial (tablas `habitaciones`, `huespedes`, `usuarios`, `reservas`, `menu_items`, `pedidos`, `pedido_items`, `pagos`, `auditorias`, `idempotencia_claves`).
+- `V2__sesiones_usuario.sql`: Sesiones server-side para refresh tokens rotatorios y revocación (`sesiones_usuario`).
 - Hibernate está configurado en modo `validate` (`ddl-auto: validate`), asegurando que la aplicación nunca altere esquemas en producción dinámicamente.
 
 ### 5.4 Rotación de Credenciales y Secretos
-- **Cambio de clave de Admin:** Un administrador puede resetear su contraseña desde la interfaz o vía `PATCH /api/v1/usuarios/{id}/password`. Las contraseñas deben contener al menos 12 caracteres.
+- **Cambio de clave de Admin:** Un administrador puede resetear su contraseña desde la interfaz o vía `PATCH /api/v1/usuarios/{id}/password`. La política exige mínimo 12 caracteres con mayúscula, minúscula, número y símbolo.
 - **Protección del último Administrador:** El sistema impide desactivar o degradar de rol al único administrador activo en el sistema.
-- **Rotación de JWT_SECRET:** Actualice `JWT_SECRET` en el archivo `.env` y reinicie el servicio backend (`docker compose up -d backend`). Esto invalidará todos los tokens existentes de forma inmediata.
+- **Rotación de JWT_SECRET:** Actualice `JWT_SECRET` en el archivo `.env` y reinicie el servicio backend (`docker compose up -d backend`). Esto invalida de inmediato todos los access/refresh tokens emitidos; los usuarios deberán iniciar sesión de nuevo.
+- **Revocación de sesiones:** El logout revoca la sesión en `sesiones_usuario`. Para invalidar todas las sesiones de un usuario, elimine o revoque sus filas en esa tabla.
 
 ---
 
@@ -175,6 +194,12 @@ Las habitaciones transicionan siguiendo un ciclo físico estricto:
 - Control de intentos fallidos en memoria con caché Caffeine acotada y expiración a 15 minutos (evita fugas de memoria).
 - Bloqueo por Email (máximo 5 intentos fallidos) y por IP de origen (máximo 20 intentos fallidos).
 
+### 6.8 Paginación, filtros y búsqueda
+- `GET /api/v1/reservas` y `GET /api/v1/pedidos` aceptan `page`, `size` (máximo 100), `estado`/`estados` (lista separada por comas), `q` (texto libre) y devuelven una página de Spring Data (`content`, `totalElements`, `totalPages`, etc.).
+- `GET /api/v1/reservas/stats` y `GET /api/v1/pedidos/stats` devuelven contadores agregados para las tarjetas del listado sin cargar todos los registros.
+- Las pantallas de Reservas y Pedidos paginan en servidor y aplican búsqueda con debounce. Los pedidos usan `@BatchSize` para resolver los ítems sin N+1 al paginar.
+- El tablero consume `GET /api/v1/reservas/activas`, que devuelve solo reservas en hotel y confirmadas vigentes (sin histórico), manteniendo la carga acotada.
+
 ---
 
 ## 7. Pruebas y Control de Calidad
@@ -195,7 +220,7 @@ npm run build
 
 ### Integración Continua (CI)
 El flujo de trabajo en `.github/workflows/ci.yml` ejecuta automáticamente en cada push y pull request a la rama `main`:
-1. Compilación, análisis y suite de 30 pruebas unitarias e integración en Spring Boot.
+1. Compilación, análisis y suite de 42 pruebas unitarias e integración en Spring Boot.
 2. Chequeo de ESLint y compilación de producción con Vite en el frontend.
 
 ---

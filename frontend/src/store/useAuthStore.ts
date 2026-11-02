@@ -1,42 +1,29 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
 
 interface AuthState {
-    token:   string | null
     email:   string | null
     nombre:  string | null
     rol:     string | null
     isAuth:  boolean
 
-    setAuth:  (token: string, email: string, nombre: string, rol: string) => void
-    logout:   () => void
+    setAuth: (email: string, nombre: string, rol: string) => void
+    logout:  () => void
 }
 
-export const useAuthStore = create<AuthState>()(
-    persist(
-        (set) => ({
-            token:  null,
-            email:  null,
-            nombre: null,
-            rol:    null,
-            isAuth: false,
+/**
+ * Estado de sesión en memoria. El JWT vive exclusivamente en cookies
+ * HttpOnly del backend; nunca se persiste en localStorage ni se expone a JS.
+ * Al recargar la página, PrivateRoute restaura la sesión con /auth/refresh.
+ */
+export const useAuthStore = create<AuthState>()((set) => ({
+    email:  null,
+    nombre: null,
+    rol:    null,
+    isAuth: false,
 
-            setAuth: (token, email, nombre, rol) =>
-                set({ token, email, nombre, rol, isAuth: true }),
+    setAuth: (email, nombre, rol) =>
+        set({ email, nombre, rol, isAuth: true }),
 
-            logout: () =>
-                set({ token: null, email: null, nombre: null, rol: null, isAuth: false }),
-        }),
-        {
-            name: 'hotel-auth',   // clave en localStorage
-            // Persistir solo datos de sesión (nunca acciones/estado auxiliar)
-            partialize: (s) => ({
-                token:  s.token,
-                email:  s.email,
-                nombre: s.nombre,
-                rol:    s.rol,
-                isAuth: s.isAuth,
-            }),
-        }
-    )
-)
+    logout: () =>
+        set({ email: null, nombre: null, rol: null, isAuth: false }),
+}))

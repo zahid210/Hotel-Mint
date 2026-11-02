@@ -25,13 +25,21 @@ public class PedidoController {
     @GetMapping
     public ResponseEntity<?> listar(
             @RequestParam(required = false) String estado,
+            @RequestParam(required = false) List<String> estados,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) UUID   reservaId,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         if (page != null) {
-            return ResponseEntity.ok(service.listarPaginado(estado, page, size != null ? size : 20));
+            return ResponseEntity.ok(service.listarPaginado(
+                    estado, estados, q, page, size != null ? size : 20));
         }
         return ResponseEntity.ok(service.listar(estado, reservaId));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<PedidoService.EstadisticasPedido> estadisticas() {
+        return ResponseEntity.ok(service.estadisticas());
     }
 
     @GetMapping("/{id}")

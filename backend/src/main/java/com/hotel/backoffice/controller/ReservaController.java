@@ -23,15 +23,28 @@ public class ReservaController {
     @GetMapping
     public ResponseEntity<?> listar(
             @RequestParam(required = false) String estado,
+            @RequestParam(required = false) List<String> estados,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         if (page != null) {
-            return ResponseEntity.ok(service.listarPaginado(estado, page, size != null ? size : 20));
+            return ResponseEntity.ok(service.listarPaginado(
+                    estado, estados, q, page, size != null ? size : 20));
         }
         if (estado != null && !estado.isBlank()) {
             return ResponseEntity.ok(service.listarPorEstado(estado));
         }
         return ResponseEntity.ok(service.listarTodas());
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ReservaService.EstadisticasReserva> estadisticas() {
+        return ResponseEntity.ok(service.estadisticas());
+    }
+
+    @GetMapping("/activas")
+    public ResponseEntity<List<ReservaResponseDTO>> listarActivas() {
+        return ResponseEntity.ok(service.listarActivas());
     }
 
     @GetMapping("/{id}")

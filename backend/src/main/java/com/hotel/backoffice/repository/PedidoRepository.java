@@ -34,6 +34,27 @@ public interface PedidoRepository extends JpaRepository<Pedido, UUID> {
             attributePaths = {"reserva", "reserva.huesped", "habitacion", "usuario", "items", "items.menuItem"})
     org.springframework.data.domain.Page<Pedido> findByEstado(EstadoPedido estado, org.springframework.data.domain.Pageable pageable);
 
+    // Búsqueda paginada: solo relaciones to-one en el fetch para no
+    // materializar toda la tabla. Los items se resuelven con @BatchSize.
+    @Query("""
+        SELECT p FROM Pedido p
+        JOIN FETCH p.habitacion h
+        JOIN FETCH p.reserva r
+        JOIN FETCH r.huesped hu
+        JOIN FETCH p.usuario u
+        WHERE (:sinEstados = true OR p.estado IN :estados)
+          AND (:q = '' OR LOWER(h.numero) LIKE :q
+               OR LOWER(hu.nombre) LIKE :q
+               OR LOWER(hu.apellido) LIKE :q)
+    """)
+    org.springframework.data.domain.Page<Pedido> buscar(
+            @Param("sinEstados") boolean sinEstados,
+            @Param("estados") java.util.Collection<EstadoPedido> estados,
+            @Param("q") String q,
+            org.springframework.data.domain.Pageable pageable);
+
+    long countByEstado(EstadoPedido estado);
+
     @org.springframework.data.jpa.repository.EntityGraph(
             attributePaths = {"reserva", "reserva.huesped", "habitacion", "usuario", "items", "items.menuItem"})
     List<Pedido> findByReservaIdOrderByCreatedAtDesc(UUID reservaId);

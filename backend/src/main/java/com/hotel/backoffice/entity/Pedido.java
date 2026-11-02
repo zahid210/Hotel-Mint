@@ -49,6 +49,7 @@ public class Pedido {
     private String notas;
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    @org.hibernate.annotations.BatchSize(size = 50)
     @Builder.Default
     private List<PedidoItem> items = new ArrayList<>();
 

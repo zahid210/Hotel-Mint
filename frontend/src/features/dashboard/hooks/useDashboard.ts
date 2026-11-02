@@ -40,7 +40,7 @@ export function useDashboard(refreshSignal = 0) {
             setError(null)
             const [habs, revs, tiempo] = await Promise.all([
                 habitacionService.listarTodas(),
-                reservaService.listarTodas(),
+                reservaService.listarActivas(),
                 getServerTime(),
             ])
             if (id !== secuencia.current) return
@@ -177,7 +177,7 @@ export function useDashboard(refreshSignal = 0) {
     }, [])
 
     const onReservaCreada = useCallback(async () => {
-        const revs = await reservaService.listarTodas()
+        const revs = await reservaService.listarActivas()
         setReservas(revs)
     }, [])
 

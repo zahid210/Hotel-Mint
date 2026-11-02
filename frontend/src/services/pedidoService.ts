@@ -1,6 +1,20 @@
-import { api } from './api'
+import { api, type Pagina } from './api'
 
 // ── Tipos espejo de PedidoResponseDTO ─────────────────────────
+export interface PedidoStats {
+    todos:     number
+    pendiente: number
+    entregado: number
+    cancelado: number
+}
+
+export interface PedidoListadoParams {
+    page?:   number
+    size?:   number
+    estado?: Pedido['estado']
+    q?:      string
+}
+
 export interface PedidoItem {
     id:            number
     menuItemId:    number
@@ -46,6 +60,19 @@ export const pedidoService = {
     listar: (estado?: string, reservaId?: string) =>
         api.get<Pedido[]>('/pedidos', { params: { estado, reservaId } })
             .then(r => r.data),
+
+    listarPaginado: (params: PedidoListadoParams = {}) =>
+        api.get<Pagina<Pedido>>('/pedidos', {
+            params: {
+                page:   params.page ?? 0,
+                size:   params.size ?? 20,
+                estado: params.estado,
+                q:      params.q?.trim() || undefined,
+            },
+        }).then(r => r.data),
+
+    estadisticas: () =>
+        api.get<PedidoStats>('/pedidos/stats').then(r => r.data),
 
     crear: (data: PedidoForm, idempotencyKey?: string) => {
         const key = idempotencyKey ?? (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : undefined)

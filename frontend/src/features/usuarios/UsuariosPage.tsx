@@ -1,5 +1,6 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { useAuthStore } from '@/store/useAuthStore'
+import { validarPassword } from '@/lib/password'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ErrorBanner, ToolbarActions } from '@/components/ui'
@@ -99,7 +100,8 @@ export function UsuariosPage({ onMensaje }: Props) {
     const crear = async () => {
         const err = validarBase()
         if (err) return setErrorForm(err)
-        if (form.password.length < 12) return setErrorForm('La contraseña debe tener mínimo 12 caracteres')
+        const errPass = validarPassword(form.password)
+        if (errPass) return setErrorForm(errPass)
 
         setGuardando(true)
         setErrorForm(null)
@@ -147,7 +149,8 @@ export function UsuariosPage({ onMensaje }: Props) {
 
     const resetPassword = async () => {
         if (!seleccion) return
-        if (form.password.length < 12) return setErrorForm('La contraseña debe tener mínimo 12 caracteres')
+        const errPass = validarPassword(form.password)
+        if (errPass) return setErrorForm(errPass)
 
         setGuardando(true)
         setErrorForm(null)
@@ -415,7 +418,7 @@ function FormUsuario({
             {(mostrarPassword || soloPassword) && (
                 <div>
                     <label className="t-label" htmlFor="us-pass">
-                        Contraseña nueva * (mínimo 6 caracteres)
+                        Contraseña nueva * (mín. 12, mayúscula, minúscula, número y símbolo)
                     </label>
                     <input
                         id="us-pass"

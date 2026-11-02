@@ -1,5 +1,6 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react'
 import { useAuthStore } from '@/store/useAuthStore'
+import { authService } from '@/services/authService'
 import { useThemeStore, aplicarTema } from '@/store/useThemeStore'
 import { PrivateRoute } from '@/components/PrivateRoute'
 import { Modal } from '@/components/Modal'
@@ -83,6 +84,16 @@ export default function App() {
   }, [])
 
   const abrirModal = useCallback(() => setModalAbierto(true), [])
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await authService.logout()
+    } catch {
+      // Aunque falle la red, se limpia el estado local.
+    } finally {
+      logout()
+    }
+  }, [logout])
 
   // Si el rol activo no tiene acceso a la vista actual (cambio de rol sin
   // recargar la página), se muestra el dashboard, que todos los roles ven.
@@ -185,7 +196,7 @@ export default function App() {
                 </div>
               </div>
               <button
-                  onClick={() => logout()}
+                  onClick={() => { void handleLogout() }}
                   className="text-[12px] text-gray-400 hover:text-brand transition-colors"
               >
                 Cerrar sesión →

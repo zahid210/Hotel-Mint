@@ -1,11 +1,23 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatFecha, formatSoles, capitalizar } from '@/lib/format'
 import { ESTADO_CFG } from '@/lib/estadoReserva'
-import { useState, useMemo, useEffect, useCallback, memo } from 'react'
-import { reservaService, Reserva } from '@/services/reservaService'
+import { useState, useEffect, useCallback, memo } from 'react'
+import { reservaService, type Reserva, type ReservaStats } from '@/services/reservaService'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
 
 type FiltroTab = 'TODAS' | 'ACTIVAS' | 'HISTORIAL'
+
+const PAGE_SIZE = 20
+
+const STATS_VACIAS: ReservaStats = {
+    total: 0, activas: 0, checkin: 0, canceladas: 0,
+}
+
+const ESTADOS_POR_FILTRO: Record<FiltroTab, Array<Reserva['estado']> | undefined> = {
+    TODAS:     undefined,
+    ACTIVAS:   ['CONFIRMADA', 'CHECKIN'],
+    HISTORIAL: ['CHECKOUT', 'CANCELADA'],
+}
 
 interface Props {
     onNuevaReserva: () => void
@@ -18,53 +30,60 @@ export const ReservasPage = memo(function ReservasPage({
                                                            onMensaje,
                                                            refreshSignal = 0,
                                                        }: Props) {
-    const [reservas,  setReservas]  = useState<Reserva[]>([])
-    const [cargando,  setCargando]  = useState(true)
-    const [error,     setError]     = useState<string | null>(null)
-    const [filtro,    setFiltro]    = useState<FiltroTab>('TODAS')
-    const [busqueda,  setBusqueda]  = useState('')
+    const [reservas,       setReservas]       = useState<Reserva[]>([])
+    const [stats,          setStats]          = useState<ReservaStats>(STATS_VACIAS)
+    const [cargando,       setCargando]       = useState(true)
+    const [error,          setError]          = useState<string | null>(null)
+    const [filtro,         setFiltro]         = useState<FiltroTab>('TODAS')
+    const [busqueda,       setBusqueda]       = useState('')
+    const [busquedaAplicada, setBusquedaAplicada] = useState('')
+    const [page,           setPage]           = useState(0)
+    const [totalPages,     setTotalPages]     = useState(0)
+    const [totalElements,  setTotalElements]  = useState(0)
+
+    // Debounce de la búsqueda para no consultar en cada pulsación.
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            const texto = busqueda.trim()
+            setBusquedaAplicada(prev => (prev === texto ? prev : texto))
+            setPage(0)
+        }, 300)
+        return () => window.clearTimeout(timer)
+    }, [busqueda])
 
     const cargar = useCallback(async () => {
         try {
             setCargando(true)
             setError(null)
-            setReservas(await reservaService.listarTodas())
+            const [pagina, estadisticas] = await Promise.all([
+                reservaService.listarPaginado({
+                    page,
+                    size:    PAGE_SIZE,
+                    estados: ESTADOS_POR_FILTRO[filtro],
+                    q:       busquedaAplicada,
+                }),
+                reservaService.estadisticas(),
+            ])
+            setReservas(pagina.content)
+            setTotalPages(pagina.totalPages)
+            setTotalElements(pagina.totalElements)
+            setStats(estadisticas)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
         } finally {
             setCargando(false)
         }
-    }, [])
+    }, [page, filtro, busquedaAplicada])
 
-    useEffect(() => { cargar() }, [cargar, refreshSignal])
+    useEffect(() => { void cargar() }, [cargar, refreshSignal])
 
-    const stats = useMemo(() => ({
-        total:      reservas.length,
-        activas:    reservas.filter(r => r.estado === 'CONFIRMADA' || r.estado === 'CHECKIN').length,
-        checkin:    reservas.filter(r => r.estado === 'CHECKIN').length,
-        canceladas: reservas.filter(r => r.estado === 'CANCELADA').length,
-    }), [reservas])
+    const cambiarFiltro = (nuevo: FiltroTab) => {
+        setFiltro(nuevo)
+        setPage(0)
+    }
 
-    const filtradas = useMemo(() => {
-        let lista = [...reservas]
-        if (filtro === 'ACTIVAS')   lista = lista.filter(r =>
-            r.estado === 'CONFIRMADA' || r.estado === 'CHECKIN'
-        )
-        if (filtro === 'HISTORIAL') lista = lista.filter(r =>
-            r.estado === 'CHECKOUT' || r.estado === 'CANCELADA'
-        )
-        const q = busqueda.toLowerCase().trim()
-        if (q) lista = lista.filter(r =>
-            r.nombreHuesped.toLowerCase().includes(q)    ||
-            r.apellidoHuesped.toLowerCase().includes(q)  ||
-            r.habitacionNumero.includes(q)               ||
-            r.nroDocumento.toLowerCase().includes(q)
-        )
-        return lista
-    }, [reservas, filtro, busqueda])
-
-    if (cargando) return (
+    if (cargando && reservas.length === 0) return (
         <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
       <span className="w-4 h-4 border-2 border-gray-200 border-t-apple
                        t-spin animate-spin" />
@@ -73,7 +92,7 @@ export const ReservasPage = memo(function ReservasPage({
     )
 
     if (error) return (
-        <ErrorBanner>{error}</ErrorBanner>
+        <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
     )
 
     return (
@@ -107,7 +126,7 @@ export const ReservasPage = memo(function ReservasPage({
                     ] as { id: FiltroTab; label: string }[]).map(t => (
                         <button
                             key={t.id}
-                            onClick={() => setFiltro(t.id)}
+                            onClick={() => cambiarFiltro(t.id)}
                             className={`t-seg-btn ${filtro === t.id ? 't-seg-btn--active' : ''}`}
                         >
                             {t.label}
@@ -133,11 +152,11 @@ export const ReservasPage = memo(function ReservasPage({
 
             {/* ── Tabla ─────────────────────────────────────── */}
             <div className="flex-1 min-h-0 overflow-auto t-card">
-                {filtradas.length === 0 ? (
+                {reservas.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <div className="text-3xl opacity-10">○</div>
                         <div className="text-[13px]">No hay registros</div>
-                        {busqueda && (
+                        {busquedaAplicada && (
                             <button
                                 onClick={() => setBusqueda('')}
                                 className="text-apple text-[12px] font-medium hover:underline"
@@ -158,7 +177,7 @@ export const ReservasPage = memo(function ReservasPage({
                         </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
-                        {filtradas.map((r) => {
+                        {reservas.map((r) => {
                             const cfg = ESTADO_CFG[r.estado] ?? ESTADO_CFG.CONFIRMADA
 
                             return (
@@ -203,8 +222,30 @@ export const ReservasPage = memo(function ReservasPage({
                 )}
             </div>
 
-            <div className="text-[11px] text-gray-400 text-right flex-shrink-0">
-                {filtradas.length} de {reservas.length} registros
+            <div className="flex items-center justify-between gap-3 flex-shrink-0
+                            text-[11px] text-gray-400">
+                <span>
+                    {totalElements} registro{totalElements === 1 ? '' : 's'}
+                    {' · '}página {totalPages === 0 ? 0 : page + 1} de {totalPages}
+                </span>
+                <div className="flex items-center gap-1.5">
+                    <button
+                        type="button"
+                        onClick={() => setPage(p => Math.max(0, p - 1))}
+                        disabled={page === 0 || cargando}
+                        className="t-btn-ghost text-[11px] disabled:opacity-30"
+                    >
+                        Anterior
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setPage(p => p + 1)}
+                        disabled={page + 1 >= totalPages || cargando}
+                        className="t-btn-ghost text-[11px] disabled:opacity-30"
+                    >
+                        Siguiente
+                    </button>
+                </div>
             </div>
         </div>
     )

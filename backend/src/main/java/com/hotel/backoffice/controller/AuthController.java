@@ -5,12 +5,19 @@ import com.hotel.backoffice.dto.response.AuthResponseDTO;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.UsuarioRepository;
+import com.hotel.backoffice.security.AuthCookieService;
 import com.hotel.backoffice.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -20,13 +27,58 @@ public class AuthController {
 
     private final AuthService        authService;
     private final UsuarioRepository  usuarioRepo;
+    private final AuthCookieService  cookieService;
 
     public record MeResponse(String email, String nombre, String rol) {}
 
     @PostMapping("/login")
-    public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO dto, jakarta.servlet.http.HttpServletRequest request) {
-        String ip = com.hotel.backoffice.util.ClientIpResolver.getClientIp(request);
-        return authService.login(dto, ip);
+    public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO dto,
+                                 HttpServletRequest request,
+                                 HttpServletResponse response) {
+        var resultado = authService.login(
+                dto,
+                com.hotel.backoffice.util.ClientIpResolver.getClientIp(request),
+                request.getHeader("User-Agent")
+        );
+        cookieService.escribirCookies(response, resultado.accessToken(), resultado.refreshToken());
+        return resultado.usuario();
+    }
+
+    @PostMapping("/refresh")
+    public AuthResponseDTO refresh(
+            @CookieValue(value = AuthCookieService.REFRESH_COOKIE, required = false) String refreshToken,
+            HttpServletRequest request,
+            HttpServletResponse response) {
+        if (!StringUtils.hasText(refreshToken)) {
+            throw new BadCredentialsException("Sesión expirada. Inicie sesión nuevamente.");
+        }
+        var resultado = authService.refresh(
+                refreshToken,
+                com.hotel.backoffice.util.ClientIpResolver.getClientIp(request),
+                request.getHeader("User-Agent")
+        );
+        cookieService.escribirCookies(response, resultado.accessToken(), resultado.refreshToken());
+        return resultado.usuario();
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(
+            @CookieValue(value = AuthCookieService.REFRESH_COOKIE, required = false) String refreshToken,
+            @CookieValue(value = AuthCookieService.ACCESS_COOKIE, required = false) String accessToken,
+            HttpServletResponse response) {
+        authService.logout(StringUtils.hasText(refreshToken) ? refreshToken : accessToken);
+        cookieService.limpiarCookies(response);
+    }
+
+    /**
+     * Fuerza la creación de la cookie CSRF antes de la primera petición mutante.
+     * Es público porque todavía no existe sesión autenticada.
+     */
+    @GetMapping("/csrf")
+    public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
+        csrfToken.getToken();
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/register")

@@ -32,8 +32,7 @@ public class PedidoService {
 
     // ── Listar ───────────────────────────────────────────────
     @Transactional(readOnly = true)
-    public List<PedidoResponseDTO> listar(String estado, UUID reservaId) {
-        if (reservaId != null) {
+    public List<PedidoResponseDTO> listar(String estado, UUID reservaId) {        if (reservaId != null) {
             return pedidoRepo.findByReservaIdOrderByCreatedAtDesc(reservaId)
                     .stream().map(PedidoResponseDTO::from).toList();
         }
@@ -46,16 +45,51 @@ public class PedidoService {
     }
 
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<PedidoResponseDTO> listarPaginado(String estado, int page, int size) {
+    public org.springframework.data.domain.Page<PedidoResponseDTO> listarPaginado(
+            String estado, List<String> estados, String q, int page, int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
         org.springframework.data.domain.Pageable pageable =
                 org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize,
                         org.springframework.data.domain.Sort.by("createdAt").descending());
 
+        List<EstadoPedido> filtro = parsearEstados(estado, estados);
+        String texto = normalizarBusqueda(q);
+        return pedidoRepo.buscar(filtro.isEmpty(), filtro, texto, pageable)
+                .map(PedidoResponseDTO::from);
+    }
+
+    public record EstadisticasPedido(long todos, long pendiente, long entregado, long cancelado) {}
+
+    @Transactional(readOnly = true)
+    public EstadisticasPedido estadisticas() {
+        return new EstadisticasPedido(
+                pedidoRepo.count(),
+                pedidoRepo.countByEstado(EstadoPedido.PENDIENTE),
+                pedidoRepo.countByEstado(EstadoPedido.ENTREGADO),
+                pedidoRepo.countByEstado(EstadoPedido.CANCELADO)
+        );
+    }
+
+    private List<EstadoPedido> parsearEstados(String estado, List<String> estados) {
+        java.util.LinkedHashSet<EstadoPedido> set = new java.util.LinkedHashSet<>();
         if (estado != null && !estado.isBlank()) {
-            return pedidoRepo.findByEstado(parseEstado(estado), pageable).map(PedidoResponseDTO::from);
+            for (String valor : estado.split(",")) {
+                set.add(parseEstado(valor));
+            }
         }
-        return pedidoRepo.findAll(pageable).map(PedidoResponseDTO::from);
+        if (estados != null) {
+            for (String valor : estados) {
+                if (valor == null || valor.isBlank()) continue;
+                for (String parte : valor.split(",")) {
+                    set.add(parseEstado(parte));
+                }
+            }
+        }
+        return List.copyOf(set);
+    }
+
+    private static String normalizarBusqueda(String q) {
+        return q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
     }
 
     @Transactional(readOnly = true)

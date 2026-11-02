@@ -41,18 +41,73 @@ public class ReservaService {
                 .stream().map(ReservaResponseDTO::from).toList();
     }
 
+    /**
+     * Reservas que el tablero necesita para cruzar habitación ↔ estancia.
+     * No incluye historial (CHECKOUT/CANCELADA): mantiene la carga acotada.
+     */
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<ReservaResponseDTO> listarPaginado(String estado, int page, int size) {
+    public List<ReservaResponseDTO> listarActivas() {
+        return reservaRepo.findActivasParaDashboard(LocalDate.now(clock))
+                .stream().map(ReservaResponseDTO::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<ReservaResponseDTO> listarPaginado(
+            String estado, List<String> estados, String q, int page, int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
         org.springframework.data.domain.Pageable pageable =
                 org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize,
                         org.springframework.data.domain.Sort.by("fechaEntrada").descending());
 
+        List<EstadoReserva> filtro = parsearEstados(estado, estados);
+        String texto = normalizarBusqueda(q);
+        return reservaRepo.buscar(filtro.isEmpty(), filtro, texto, pageable)
+                .map(ReservaResponseDTO::from);
+    }
+
+    public record EstadisticasReserva(long total, long activas, long checkin, long canceladas) {}
+
+    @Transactional(readOnly = true)
+    public EstadisticasReserva estadisticas() {
+        return new EstadisticasReserva(
+                reservaRepo.count(),
+                reservaRepo.countByEstadoIn(List.of(EstadoReserva.CONFIRMADA, EstadoReserva.CHECKIN)),
+                reservaRepo.countByEstado(EstadoReserva.CHECKIN),
+                reservaRepo.countByEstado(EstadoReserva.CANCELADA)
+        );
+    }
+
+    private static List<EstadoReserva> parsearEstados(String estado, List<String> estados) {
+        java.util.LinkedHashSet<EstadoReserva> set = new java.util.LinkedHashSet<>();
         if (estado != null && !estado.isBlank()) {
-            EstadoReserva estadoEnum = EstadoReserva.valueOf(estado.toUpperCase(Locale.ROOT));
-            return reservaRepo.findByEstado(estadoEnum, pageable).map(ReservaResponseDTO::from);
+            for (String valor : estado.split(",")) {
+                set.add(parseEstadoReserva(valor));
+            }
         }
-        return reservaRepo.findAll(pageable).map(ReservaResponseDTO::from);
+        if (estados != null) {
+            for (String valor : estados) {
+                if (valor == null || valor.isBlank()) continue;
+                for (String parte : valor.split(",")) {
+                    set.add(parseEstadoReserva(parte));
+                }
+            }
+        }
+        return List.copyOf(set);
+    }
+
+    private static EstadoReserva parseEstadoReserva(String valor) {
+        try {
+            return EstadoReserva.valueOf(valor.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "Estado inválido: '" + valor + "'. Valores permitidos: "
+                            + java.util.Arrays.toString(EstadoReserva.values())
+            );
+        }
+    }
+
+    private static String normalizarBusqueda(String q) {
+        return q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
     }
 
     // Filtrar por estado desde el controller

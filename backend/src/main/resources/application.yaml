@@ -34,7 +34,12 @@ server:
 app:
   jwt:
     secret: ${JWT_SECRET:}
-    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+    # Access token corto: 15 minutos por defecto.
+    expiration-ms: ${JWT_EXPIRATION_MS:900000}
+    # Refresh token rotatorio: 7 días por defecto.
+    refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+    cookie-secure: ${JWT_COOKIE_SECURE:false}
+    cookie-same-site: ${JWT_COOKIE_SAME_SITE:Strict}
   timezone: ${APP_TIMEZONE:America/Lima}
   admin:
     email:    ${APP_ADMIN_EMAIL:zahidmatos@hotel.com}

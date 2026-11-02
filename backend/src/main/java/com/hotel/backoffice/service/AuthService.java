@@ -2,36 +2,45 @@ package com.hotel.backoffice.service;
 
 import com.hotel.backoffice.dto.request.*;
 import com.hotel.backoffice.dto.response.AuthResponseDTO;
+import com.hotel.backoffice.entity.SesionUsuario;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.exception.*;
+import com.hotel.backoffice.repository.SesionUsuarioRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.JwtTokenProvider;
 import com.hotel.backoffice.security.LoginRateLimiter;
+import com.hotel.backoffice.security.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Transactional
 public class AuthService {
 
-    private final UsuarioRepository   repo;
-    private final PasswordEncoder     encoder;
-    private final JwtTokenProvider    tokenProvider;
-    private final AuthenticationManager authManager;
-    private final LoginRateLimiter    rateLimiter;
+    private final UsuarioRepository        repo;
+    private final SesionUsuarioRepository  sesionRepo;
+    private final PasswordEncoder          encoder;
+    private final JwtTokenProvider         tokenProvider;
+    private final AuthenticationManager    authManager;
+    private final LoginRateLimiter         rateLimiter;
+    private final Clock                    clock;
+
+    public record LoginResult(AuthResponseDTO usuario, String accessToken, String refreshToken) {}
 
     // ── LOGIN ────────────────────────────────────────────────
-    public AuthResponseDTO login(LoginRequestDTO dto) {
-        return login(dto, null);
-    }
-
-    public AuthResponseDTO login(LoginRequestDTO dto, String ip) {
+    public LoginResult login(LoginRequestDTO dto, String ip, String userAgent) {
         if (rateLimiter.bloqueado(dto.email(), ip)) {
             throw new ThrottledException(
                     "Demasiados intentos fallidos. Intente nuevamente en 15 minutos."
@@ -54,22 +63,87 @@ public class AuthService {
         Usuario usuario = repo.findByEmail(dto.email())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
-        // 3. Generar token JWT
-        String token = tokenProvider.generarToken(
-                usuario.getEmail(),
-                usuario.getRol().name(),
-                usuario.getNombre()
-        );
+        // 3. Crear sesión server-side y emitir access + refresh (rotatorio)
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        UUID refreshJti = UUID.randomUUID();
+        SesionUsuario sesion = sesionRepo.save(SesionUsuario.builder()
+                .usuario(usuario)
+                .refreshJti(refreshJti)
+                .createdAt(ahora)
+                .expiresAt(ahora.plusNanos(tokenProvider.getRefreshExpirationMs() * 1_000_000))
+                .lastUsedAt(ahora)
+                .ip(ip)
+                .userAgent(recortar(userAgent, 255))
+                .build());
 
-        return new AuthResponseDTO(token, usuario.getEmail(),
-                usuario.getNombre(), usuario.getRol().name());
+        return emitirTokens(usuario, sesion, refreshJti);
     }
 
-    // ── REGISTER ─────────────────────────────────────────────
+    // ── REFRESH (rotación de token) ───────────────────────────
+    public LoginResult refresh(String refreshToken, String ip, String userAgent) {
+        JwtTokenProvider.RefreshTokenData data =
+                tokenProvider.validarRefreshToken(refreshToken);
+        if (data == null) {
+            throw new BadCredentialsException("Sesión expirada o inválida. Inicie sesión nuevamente.");
+        }
+
+        SesionUsuario sesion = sesionRepo.findWithLockById(data.sessionId())
+                .orElseThrow(() -> new BadCredentialsException("Sesión no encontrada."));
+
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        if (!sesion.estaActiva(ahora)
+                || !Objects.equals(sesion.getRefreshJti(), data.jti())
+                || !sesion.getUsuario().getEmail().equalsIgnoreCase(data.email())) {
+            throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
+        }
+
+        Usuario usuario = sesion.getUsuario();
+        if (!Boolean.TRUE.equals(usuario.getActivo())) {
+            sesion.setRevokedAt(ahora);
+            sesionRepo.save(sesion);
+            throw new BadCredentialsException("La cuenta está desactivada.");
+        }
+
+        // Rotación: el refresh token anterior queda invalidado al cambiar su jti
+        UUID nuevoJti = UUID.randomUUID();
+        sesion.setRefreshJti(nuevoJti);
+        sesion.setExpiresAt(ahora.plusNanos(tokenProvider.getRefreshExpirationMs() * 1_000_000));
+        sesion.setLastUsedAt(ahora);
+        sesion.setIp(ip);
+        sesion.setUserAgent(recortar(userAgent, 255));
+        sesionRepo.save(sesion);
+
+        return emitirTokens(usuario, sesion, nuevoJti);
+    }
+
+    // ── LOGOUT (revoca la sesión en servidor) ─────────────────
+    public void logout(String token) {
+        if (token == null || token.isBlank()) return;
+
+        UUID sessionId = null;
+        JwtTokenProvider.AccessTokenData access = tokenProvider.validarAccessToken(token);
+        if (access != null) {
+            sessionId = access.sessionId();
+        } else {
+            JwtTokenProvider.RefreshTokenData refresh = tokenProvider.validarRefreshToken(token);
+            if (refresh != null) sessionId = refresh.sessionId();
+        }
+        if (sessionId == null) return;
+
+        sesionRepo.findById(sessionId).ifPresent(sesion -> {
+            if (sesion.getRevokedAt() == null) {
+                sesion.setRevokedAt(LocalDateTime.now(clock));
+                sesionRepo.save(sesion);
+            }
+        });
+    }
+
+    // ── REGISTER (solo ADMIN) ─────────────────────────────────
     public AuthResponseDTO register(RegisterRequestDTO dto) {
         if (repo.findByEmail(dto.email()).isPresent()) {
             throw new IllegalArgumentException("El email ya está registrado.");
         }
+        PasswordPolicy.validar(dto.password());
 
         Rol rol;
         if (dto.rol() == null || dto.rol().isBlank()) {
@@ -91,13 +165,25 @@ public class AuthService {
                 .rol(rol)
                 .activo(true)
                 .build();
-
         repo.save(nuevo);
 
-        String token = tokenProvider.generarToken(nuevo.getEmail(),
-                nuevo.getRol().name(), nuevo.getNombre());
+        return new AuthResponseDTO(nuevo.getEmail(), nuevo.getNombre(), nuevo.getRol().name());
+    }
 
-        return new AuthResponseDTO(token, nuevo.getEmail(),
-                nuevo.getNombre(), nuevo.getRol().name());
+    private LoginResult emitirTokens(Usuario usuario, SesionUsuario sesion, UUID refreshJti) {
+        String access = tokenProvider.generarAccessToken(
+                usuario.getEmail(), usuario.getRol().name(), usuario.getNombre(), sesion.getId());
+        String refresh = tokenProvider.generarRefreshToken(
+                usuario.getEmail(), sesion.getId(), refreshJti);
+        return new LoginResult(
+                new AuthResponseDTO(usuario.getEmail(), usuario.getNombre(), usuario.getRol().name()),
+                access,
+                refresh
+        );
+    }
+
+    private static String recortar(String valor, int max) {
+        if (valor == null || valor.isBlank()) return null;
+        return valor.length() <= max ? valor : valor.substring(0, max);
     }
 }

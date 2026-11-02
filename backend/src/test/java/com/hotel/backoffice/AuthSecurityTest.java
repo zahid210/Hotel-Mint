@@ -12,6 +12,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -32,12 +33,13 @@ class AuthSecurityTest {
 
     private String cuerpo(String email) {
         return "{\"nombre\":\"Prueba\",\"email\":\"" + email
-                + "\",\"password\":\"PasswordSegura123!\"}";
+                + "\",\"password\":\"Tru3b4h1a!2026\"}";
     }
 
     @Test
     void registerSinTokenEsRechazado() throws Exception {
         mvc.perform(post("/api/v1/auth/register")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo(emailUnico())))
                 .andExpect(status().isUnauthorized());
@@ -47,6 +49,7 @@ class AuthSecurityTest {
     @WithMockUser(roles = "RECEPCIONISTA")
     void registerComoRecepcionistaEsProhibido() throws Exception {
         mvc.perform(post("/api/v1/auth/register")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo(emailUnico())))
                 .andExpect(status().isForbidden());
@@ -58,6 +61,7 @@ class AuthSecurityTest {
         String email = emailUnico();
 
         mvc.perform(post("/api/v1/auth/register")
+                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cuerpo(email)))
                 .andExpect(status().isCreated());

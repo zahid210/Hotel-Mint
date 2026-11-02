@@ -7,6 +7,7 @@ import java.math.RoundingMode;
 
 @Entity
 @Table(name = "pedido_items")
+@org.hibernate.annotations.BatchSize(size = 50)
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class PedidoItem {
 

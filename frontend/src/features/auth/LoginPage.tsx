@@ -21,7 +21,7 @@ export function LoginPage({ onLogin }: Props) {
         setError(null)
         try {
             const res = await authService.login(data)
-            setAuth(res.token, res.email, res.nombre, res.rol)
+            setAuth(res.email, res.nombre, res.rol)
             onLogin()
         } catch (e: unknown) {
             if (e instanceof Error) {
