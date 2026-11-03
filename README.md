@@ -102,23 +102,18 @@ cp .env.example .env
 
 ## 4. Despliegue Rápido con Docker Compose
 
-1. **Generar certificados SSL:**
-   ```bash
-   ./scripts/generate-certs.sh
-   ```
-   *(Si no se generan previamente, el script `docker-entrypoint.sh` creará automáticamente certificados autofirmados durante el primer inicio del contenedor frontend).*
-
-2. **Iniciar los servicios en segundo plano:**
+1. **Iniciar los servicios en segundo plano:**
    ```bash
    docker compose up -d --build
    ```
+   *(El script `docker-entrypoint.sh` generará automáticamente certificados autofirmados durante el primer inicio del contenedor frontend si no existen en `certs/`).*
 
-3. **Verificar el estado de salud de los contenedores:**
+2. **Verificar el estado de salud de los contenedores:**
    ```bash
    docker compose ps
    ```
 
-4. **Acceder a la aplicación:**
+3. **Acceder a la aplicación:**
    - Web: `https://localhost` (o `http://localhost`, redirige a HTTPS automáticamente).
    - Iniciar sesión con el email de admin configurado y su contraseña.
 
@@ -127,16 +122,15 @@ cp .env.example .env
 ## 5. Runbook Operativo
 
 ### 5.1 Copias de Seguridad (Backup de Base de Datos)
-Para generar un volcado comprimido y cifrado de la base de datos MariaDB:
+Para generar un volcado comprimido de la base de datos MariaDB desde el contenedor:
 ```bash
-./scripts/backup-db.sh
+docker compose exec -T db mariadb-dump -u root -p"$DB_ROOT_PASSWORD" hotel_bahia | gzip > backups/backup_hotel_bahia_$(date +%Y%m%d_%H%M%S).sql.gz
 ```
-Los respaldos se almacenan automáticamente en la carpeta `backups/` con timestamp: `backup_hotel_bahia_YYYYMMDD_HHMMSS.sql.gz`.
 
 ### 5.2 Restauración de Base de Datos
 Para restaurar la base de datos desde un archivo de volcado existente:
 ```bash
-./scripts/restore-db.sh backups/backup_hotel_bahia_YYYYMMDD_HHMMSS.sql.gz
+gunzip -c backups/backup_hotel_bahia_YYYYMMDD_HHMMSS.sql.gz | docker compose exec -T db mariadb -u root -p"$DB_ROOT_PASSWORD" hotel_bahia
 ```
 
 ### 5.3 Migraciones de Base de Datos (Flyway)
@@ -228,7 +222,7 @@ El flujo de trabajo en `.github/workflows/ci.yml` ejecuta automáticamente en ca
 ## 8. Solución de Problemas (Troubleshooting)
 
 - **El navegador indica "Certificado no confiable":**
-  Los certificados dev creados por `scripts/generate-certs.sh` o el contenedor son autofirmados. En producción, coloque los certificados emitidos por su CA (ej. Let's Encrypt) en el directorio `certs/` (`cert.pem` y `key.pem`).
+  Los certificados de desarrollo generados por el contenedor son autofirmados. En producción, coloque los certificados emitidos por su CA (ej. Let's Encrypt) en el directorio `certs/` (`fullchain.pem` y `privkey.pem`).
 - **Error `DB_PASSWORD es obligatorio` al levantar Docker:**
   Asegúrese de haber creado el archivo `.env` a partir de `.env.example` y haber asignado contraseñas válidas.
 - **Puerto 80 o 443 en conflicto en el host:**
