@@ -51,7 +51,7 @@ export const RoomCard = memo(function RoomCard({
 
     const esClickable = !!res
     const esAccionLista =
-        habitacion.estado === 'LIMPIEZA' && !res && !!onMarcarLista
+        habitacion.estado === 'LIMPIEZA' && !!onMarcarLista
 
     const bgFinal     = habitacion.excedida ? 'bg-amber-50/80'   : cfg.bg
     const dotFinal    = habitacion.excedida ? 'bg-amber-500'      : cfg.dot
@@ -138,7 +138,11 @@ export const RoomCard = memo(function RoomCard({
 
             {esAccionLista && (
                 <button
-                    onClick={() => onMarcarLista(habitacion.id)}
+                    type="button"
+                    onClick={e => {
+                        e.stopPropagation()
+                        onMarcarLista(habitacion.id)
+                    }}
                     className="mt-2.5 w-full py-1.5 text-[11px] font-medium text-brand
                      border border-brand/25 rounded-md bg-white
                      hover:bg-brand-soft active:scale-[0.98] transition-all duration-150
@@ -150,8 +154,28 @@ export const RoomCard = memo(function RoomCard({
         </>
     )
 
-    if (esAccionLista) {
+    if (esAccionLista && !esClickable) {
         return <div className={estilos}>{contenido}</div>
+    }
+
+    if (esAccionLista && esClickable) {
+        return (
+            <div
+                role="button"
+                tabIndex={0}
+                onClick={() => onClick(habitacion.id)}
+                onKeyDown={e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        onClick(habitacion.id)
+                    }
+                }}
+                aria-label={`Habitación ${habitacion.numero} ${labelFinal}`}
+                className={estilos}
+            >
+                {contenido}
+            </div>
+        )
     }
 
     return (

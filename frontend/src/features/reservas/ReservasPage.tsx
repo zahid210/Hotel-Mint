@@ -1,8 +1,10 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatFecha, formatSoles, capitalizar } from '@/lib/format'
 import { ESTADO_CFG } from '@/lib/estadoReserva'
-import { useState, useEffect, useCallback, memo } from 'react'
+import { useState, useEffect, useCallback, useMemo, memo } from 'react'
 import { reservaService, type Reserva, type ReservaStats } from '@/services/reservaService'
+import { getServerTime } from '@/services/api'
+import { ReservaDetailPanel } from './components/ReservaDetailPanel'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
 
 type FiltroTab = 'TODAS' | 'ACTIVAS' | 'HISTORIAL'
@@ -40,6 +42,16 @@ export const ReservasPage = memo(function ReservasPage({
     const [page,           setPage]           = useState(0)
     const [totalPages,     setTotalPages]     = useState(0)
     const [totalElements,  setTotalElements]  = useState(0)
+    const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null)
+    const [procesando,     setProcesando]     = useState<string | null>(null)
+    const [HOY,            setHOY]            = useState<string>(
+        () => new Date().toISOString().split('T')[0]
+    )
+
+    const seleccionada = useMemo(
+        () => reservas.find(r => r.id === seleccionadaId) ?? null,
+        [reservas, seleccionadaId]
+    )
 
     // Debounce de la búsqueda para no consultar en cada pulsación.
     useEffect(() => {
@@ -55,7 +67,7 @@ export const ReservasPage = memo(function ReservasPage({
         try {
             setCargando(true)
             setError(null)
-            const [pagina, estadisticas] = await Promise.all([
+            const [pagina, estadisticas, tiempo] = await Promise.all([
                 reservaService.listarPaginado({
                     page,
                     size:    PAGE_SIZE,
@@ -63,11 +75,13 @@ export const ReservasPage = memo(function ReservasPage({
                     q:       busquedaAplicada,
                 }),
                 reservaService.estadisticas(),
+                getServerTime(),
             ])
             setReservas(pagina.content)
             setTotalPages(pagina.totalPages)
             setTotalElements(pagina.totalElements)
             setStats(estadisticas)
+            setHOY(tiempo.fecha)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
@@ -83,6 +97,38 @@ export const ReservasPage = memo(function ReservasPage({
         setPage(0)
     }
 
+    const ejecutarAccion = useCallback(async (
+        id: string,
+        accion: () => Promise<Reserva>
+    ): Promise<Reserva> => {
+        setProcesando(id)
+        try {
+            const actualizada = await accion()
+            setReservas(prev => prev.map(r => r.id === id ? actualizada : r))
+            void cargar()
+            return actualizada
+        } finally {
+            setProcesando(null)
+        }
+    }, [cargar])
+
+    const handleCheckIn = useCallback(
+        (id: string) => ejecutarAccion(id, () => reservaService.checkIn(id)),
+        [ejecutarAccion]
+    )
+
+    const handleCheckOut = useCallback(async (id: string) => {
+        const actualizada = await ejecutarAccion(id, () => reservaService.checkOut(id))
+        onMensaje(`Salida · Hab. ${actualizada.habitacionNumero} → Limpieza`)
+        return actualizada
+    }, [ejecutarAccion, onMensaje])
+
+    const handleCancelar = useCallback(async (id: string) => {
+        const actualizada = await ejecutarAccion(id, () => reservaService.cancelar(id))
+        onMensaje(`Reserva cancelada · Hab. ${actualizada.habitacionNumero}`)
+        return actualizada
+    }, [ejecutarAccion, onMensaje])
+
     if (cargando && reservas.length === 0) return (
         <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
       <span className="w-4 h-4 border-2 border-gray-200 border-t-apple
@@ -96,7 +142,8 @@ export const ReservasPage = memo(function ReservasPage({
     )
 
     return (
-        <div className="flex flex-col h-full min-h-0 gap-4">
+        <div className="flex gap-5 h-full min-h-0">
+        <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 gap-4">
             {/* ── Stats ─────────────────────────────────────── */}
             <div className="grid grid-cols-4 gap-3 flex-shrink-0">
                 {[
@@ -179,11 +226,17 @@ export const ReservasPage = memo(function ReservasPage({
                         <tbody className="divide-y divide-gray-100/80">
                         {reservas.map((r) => {
                             const cfg = ESTADO_CFG[r.estado] ?? ESTADO_CFG.CONFIRMADA
+                            const activa = seleccionadaId === r.id
 
                             return (
                                 <tr
                                     key={r.id}
-                                    className="bg-white hover:bg-gray-50/80 transition-colors"
+                                    onClick={() => setSeleccionadaId(prev => prev === r.id ? null : r.id)}
+                                    className={`cursor-pointer transition-colors ${
+                                        activa
+                                            ? 'bg-brand-soft/60'
+                                            : 'bg-white hover:bg-gray-50/80'
+                                    }`}
                                 >
                                     <td className="t-td font-mono font-semibold text-ink">
                                         {r.habitacionNumero}
@@ -247,6 +300,53 @@ export const ReservasPage = memo(function ReservasPage({
                     </button>
                 </div>
             </div>
+        </div>
+
+            {seleccionada && (
+                <>
+                    <div className="hidden lg:block flex-shrink-0 animate-[slideIn_0.2s_ease]">
+                        <ReservaDetailPanel
+                            reserva={seleccionada}
+                            procesando={procesando}
+                            hoy={HOY}
+                            onClose={() => setSeleccionadaId(null)}
+                            onCheckIn={handleCheckIn}
+                            onCheckOut={handleCheckOut}
+                            onCancelar={handleCancelar}
+                            onMensaje={onMensaje}
+                        />
+                    </div>
+
+                    <div
+                        className="lg:hidden fixed inset-x-0 bottom-0 z-50
+                        bg-white border-t border-gray-200/40 glass-strong rounded-t-none
+                        shadow-modal max-h-[85vh] overflow-y-auto
+                        animate-[slideUp_0.25s_ease]"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label={`Detalle de la reserva en habitación ${seleccionada.habitacionNumero}`}
+                    >
+                        <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
+                            <div className="w-10 h-1 bg-gray-300 t-dot" />
+                        </div>
+                        <ReservaDetailPanel
+                            reserva={seleccionada}
+                            procesando={procesando}
+                            hoy={HOY}
+                            onClose={() => setSeleccionadaId(null)}
+                            onCheckIn={handleCheckIn}
+                            onCheckOut={handleCheckOut}
+                            onCancelar={handleCancelar}
+                            onMensaje={onMensaje}
+                        />
+                    </div>
+
+                    <div
+                        className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-40"
+                        onClick={() => setSeleccionadaId(null)}
+                    />
+                </>
+            )}
         </div>
     )
 })

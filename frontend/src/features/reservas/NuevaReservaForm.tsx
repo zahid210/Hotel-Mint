@@ -38,7 +38,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
             .then(todas => {
                 if (!activo) return
                 setDisponibles(
-                    todas.filter(h => h.estado === 'LIBRE' || h.estado === 'LIMPIEZA')
+                    todas.filter(h => h.estado !== 'MANTENIMIENTO')
                 )
             })
             .catch(e => {
@@ -49,18 +49,31 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         return () => { activo = false }
     }, [])
 
-    // Agrupar una sola vez por render (evita 4 filtros sobre la lista)
-    const { libres, enLimpieza } = useMemo(() => {
+    // Agrupar una sola vez por render
+    const { libres, enLimpieza, ocupadas } = useMemo(() => {
         const libresList: Habitacion[] = []
         const limpiezaList: Habitacion[] = []
+        const ocupadasList: Habitacion[] = []
         for (const h of disponibles) {
-            (h.estado === 'LIBRE' ? libresList : limpiezaList).push(h)
+            if (h.estado === 'LIBRE') libresList.push(h)
+            else if (h.estado === 'LIMPIEZA') limpiezaList.push(h)
+            else if (h.estado === 'OCUPADA') ocupadasList.push(h)
         }
-        return { libres: libresList, enLimpieza: limpiezaList }
+        return { libres: libresList, enLimpieza: limpiezaList, ocupadas: ocupadasList }
     }, [disponibles])
 
     // ── Submit ────────────────────────────────────────────────
     const onSubmit = async (data: FormData) => {
+        if (data.fechaEntrada && data.fechaSalida && data.fechaSalida <= data.fechaEntrada) {
+            setErrorGlobal('La fecha de salida debe ser posterior a la fecha de entrada.')
+            return
+        }
+        const habSel = disponibles.find(h => h.id === Number(data.habitacionId))
+        if (habSel && Number(data.numHuespedes) > habSel.capacidad) {
+            setErrorGlobal(`La habitación ${habSel.numero} admite máximo ${habSel.capacidad} huéspedes.`)
+            return
+        }
+
         setEnviando(true)
         setErrorGlobal(null)
         try {
@@ -125,6 +138,16 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                             {enLimpieza.length > 0 && (
                                 <optgroup label="─ En limpieza (entrada a partir de mañana)">
                                     {enLimpieza.map(h => (
+                                        <option key={h.id} value={h.id}>
+                                            Hab. {h.numero} — {h.tipo} — S/{h.precioNoche}/noche
+                                        </option>
+                                    ))}
+                                </optgroup>
+                            )}
+
+                            {ocupadas.length > 0 && (
+                                <optgroup label="─ Ocupadas hoy (para fechas futuras)">
+                                    {ocupadas.map(h => (
                                         <option key={h.id} value={h.id}>
                                             Hab. {h.numero} — {h.tipo} — S/{h.precioNoche}/noche
                                         </option>

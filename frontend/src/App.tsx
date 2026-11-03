@@ -8,6 +8,9 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ReservasPage } from '@/features/reservas/ReservasPage'
 import { NuevaReservaForm } from '@/features/reservas/NuevaReservaForm'
 
+const LimpiezaPage = lazy(() =>
+    import('@/features/limpieza/LimpiezaPage').then(m => ({ default: m.LimpiezaPage }))
+)
 const ReportesPage = lazy(() =>
     import('@/features/reportes/ReportesPage').then(m => ({ default: m.ReportesPage }))
 )
@@ -21,7 +24,7 @@ const UsuariosPage = lazy(() =>
     import('@/features/usuarios/UsuariosPage').then(m => ({ default: m.UsuariosPage }))
 )
 
-type Pagina = 'dashboard' | 'reservas' | 'pedidos' | 'menu' | 'reportes' | 'usuarios'
+type Pagina = 'dashboard' | 'reservas' | 'limpieza' | 'pedidos' | 'menu' | 'reportes' | 'usuarios'
 type Rol = 'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
 
 interface NavItem {
@@ -34,6 +37,7 @@ interface NavItem {
 const TITULOS: Record<Pagina, string> = {
     dashboard: 'Estado de habitaciones',
     reservas:  'Reservas',
+    limpieza:  'Control de limpieza',
     pedidos:   'Pedidos y consumo',
     menu:      'Tienda del hotel',
     reportes:  'Reportes',
@@ -41,8 +45,9 @@ const TITULOS: Record<Pagina, string> = {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', icon: '▦', label: 'Dashboard', roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
+  { id: 'dashboard', icon: '▦', label: 'Dashboard', roles: ['ADMIN', 'RECEPCIONISTA'] },
   { id: 'reservas',  icon: '☰', label: 'Reservas',  roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'limpieza',  icon: '✧', label: 'Limpieza',  roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
   { id: 'pedidos',   icon: '≡', label: 'Pedidos',   roles: ['ADMIN', 'RECEPCIONISTA'] },
   { id: 'menu',      icon: '✦', label: 'Tienda',    roles: ['ADMIN', 'RECEPCIONISTA'] },
   { id: 'reportes',  icon: '◎', label: 'Reportes',  roles: ['ADMIN'] },
@@ -95,12 +100,13 @@ export default function App() {
     }
   }, [logout])
 
-  // Si el rol activo no tiene acceso a la vista actual (cambio de rol sin
-  // recargar la página), se muestra el dashboard, que todos los roles ven.
+  // Si el rol activo no tiene acceso a la vista actual, redirige a la
+  // primera sección permitida para su rol (ej. 'limpieza' para LIMPIEZA).
+  const rolEfectivo = (rol ?? 'ADMIN') as Rol
   const paginaEfectiva: Pagina = NAV_ITEMS
-      .some(item => item.id === pagina && item.roles.includes((rol ?? 'ADMIN') as Rol))
+      .some(item => item.id === pagina && item.roles.includes(rolEfectivo))
       ? pagina
-      : 'dashboard'
+      : (NAV_ITEMS.find(item => item.roles.includes(rolEfectivo))?.id ?? 'dashboard')
 
   const handleNavClick = (id: Pagina) => {
     setPagina(id)
@@ -235,11 +241,19 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-hidden p-4 lg:p-6">
-              {paginaEfectiva === 'dashboard' && (
+              {paginaEfectiva === 'dashboard' && !esLimpieza && (
                   <DashboardPage
                       onMensaje={mostrarMensaje}
                       refreshSignal={versionReservas}
                   />
+              )}
+              {paginaEfectiva === 'limpieza' && (
+                  <Suspense fallback={<Fallback texto="Cargando limpieza..." />}>
+                    <LimpiezaPage
+                        onMensaje={mostrarMensaje}
+                        refreshSignal={versionReservas}
+                    />
+                  </Suspense>
               )}
               {paginaEfectiva === 'reservas' && !esLimpieza && (
                   <ReservasPage

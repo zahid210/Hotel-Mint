@@ -168,7 +168,7 @@ public class ReservaService {
             );
         }
         if (hab.getEstado() == EstadoHabitacion.LIMPIEZA
-                && !dto.fechaEntrada().isAfter(LocalDate.now())) {
+                && !dto.fechaEntrada().isAfter(LocalDate.now(clock))) {
             throw new HabitacionNoDisponibleException(
                     "La habitación está en limpieza. " +
                             "La fecha de entrada debe ser a partir de mañana."
@@ -250,7 +250,7 @@ public class ReservaService {
             );
         }
 
-        // Evitar doble ocupación física de la habitación.
+        // Evitar doble ocupación física de la habitación o entrada en habitación no preparada.
         EstadoHabitacion estadoHab = reserva.getHabitacion().getEstado();
         if (estadoHab == EstadoHabitacion.OCUPADA) {
             throw new IllegalArgumentException(
@@ -260,6 +260,11 @@ public class ReservaService {
         if (estadoHab == EstadoHabitacion.MANTENIMIENTO) {
             throw new IllegalArgumentException(
                     "La habitación está en mantenimiento y no puede recibir huéspedes."
+            );
+        }
+        if (estadoHab == EstadoHabitacion.LIMPIEZA) {
+            throw new IllegalStateException(
+                    "La habitación aún está en limpieza. Debe marcarse como libre antes de registrar la entrada."
             );
         }
 

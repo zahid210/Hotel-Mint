@@ -1,5 +1,6 @@
 package com.hotel.backoffice.controller;
 
+import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
 import com.hotel.backoffice.service.HabitacionService;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,11 @@ public class HabitacionController {
     @GetMapping
     public ResponseEntity<List<HabitacionResponseDTO>> listar() {
         return ResponseEntity.ok(service.listarTodas());
+    }
+
+    @GetMapping("/operacion")
+    public ResponseEntity<List<HabitacionOperacionDTO>> listarOperacion() {
+        return ResponseEntity.ok(service.listarOperacion());
     }
 
     @GetMapping("/libres")

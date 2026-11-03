@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { habitacionService, Habitacion } from '@/services/habitacionService'
 import { reservaService, Reserva } from '@/services/reservaService'
 import { getServerTime } from '@/services/api'
+import { useAuthStore } from '@/store/useAuthStore'
 
 export interface HabitacionConReserva extends Habitacion {
     reservaActiva: Reserva | null
@@ -38,9 +39,10 @@ export function useDashboard(refreshSignal = 0) {
         try {
             setCargando(true)
             setError(null)
+            const puedeVerReservas = useAuthStore.getState().rol !== 'LIMPIEZA'
             const [habs, revs, tiempo] = await Promise.all([
                 habitacionService.listarTodas(),
-                reservaService.listarActivas(),
+                puedeVerReservas ? reservaService.listarActivas() : Promise.resolve([] as Reserva[]),
                 getServerTime(),
             ])
             if (id !== secuencia.current) return

@@ -1,27 +1,57 @@
 package com.hotel.backoffice.service;
 
+import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
+import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class HabitacionService {
 
     private final HabitacionRepository repo;
     private final ReservaRepository reservaRepo;
     private final AuditoriaService auditoriaService;
+    private final Clock clock;
+
+    @Autowired
+    public HabitacionService(
+            HabitacionRepository repo,
+            ReservaRepository reservaRepo,
+            AuditoriaService auditoriaService,
+            Clock clock
+    ) {
+        this.repo = repo;
+        this.reservaRepo = reservaRepo;
+        this.auditoriaService = auditoriaService;
+        this.clock = clock;
+    }
+
+    public HabitacionService(
+            HabitacionRepository repo,
+            ReservaRepository reservaRepo,
+            AuditoriaService auditoriaService
+    ) {
+        this(repo, reservaRepo, auditoriaService, Clock.systemDefaultZone());
+    }
 
     public List<HabitacionResponseDTO> listarTodas() {
         return repo.findAllByOrderByNumeroAsc()
@@ -31,6 +61,65 @@ public class HabitacionService {
     public List<HabitacionResponseDTO> listarLibres() {
         return repo.findByEstadoOrderByNumeroAsc(EstadoHabitacion.LIBRE)
                 .stream().map(HabitacionResponseDTO::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<HabitacionOperacionDTO> listarOperacion() {
+        LocalDate hoy = LocalDate.now(clock);
+        List<Habitacion> habitaciones = repo.findAllByOrderByNumeroAsc();
+        List<Reserva> activas = reservaRepo.findActivasParaDashboard(hoy);
+
+        Map<Integer, List<Reserva>> porHabitacion = activas.stream()
+                .filter(r -> r.getHabitacion() != null)
+                .collect(Collectors.groupingBy(r -> r.getHabitacion().getId()));
+
+        return habitaciones.stream().map(h -> {
+            List<Reserva> reservasHab = porHabitacion.getOrDefault(h.getId(), List.of());
+
+            Reserva enCheckIn = reservasHab.stream()
+                    .filter(r -> r.getEstado() == EstadoReserva.CHECKIN)
+                    .findFirst()
+                    .orElse(null);
+
+            Reserva siguienteConfirmada = reservasHab.stream()
+                    .filter(r -> r.getEstado() == EstadoReserva.CONFIRMADA)
+                    .min(Comparator.comparing(Reserva::getFechaEntrada))
+                    .orElse(null);
+
+            LocalDate proximaEntrada = siguienteConfirmada != null ? siguienteConfirmada.getFechaEntrada() : null;
+            LocalTime horaProximaEntrada = siguienteConfirmada != null ? siguienteConfirmada.getHoraEntradaAcordada() : null;
+            boolean entradaHoy = proximaEntrada != null && !proximaEntrada.isAfter(hoy);
+
+            boolean salidaHoy = enCheckIn != null
+                    && enCheckIn.getFechaSalida() != null
+                    && !enCheckIn.getFechaSalida().isAfter(hoy);
+            boolean excedida = enCheckIn != null
+                    && enCheckIn.getFechaSalida() != null
+                    && enCheckIn.getFechaSalida().isBefore(hoy);
+            LocalTime horaSalidaPrevista = enCheckIn != null ? enCheckIn.getHoraSalidaAcordada() : null;
+
+            String prioridad = "NINGUNA";
+            if (h.getEstado() == EstadoHabitacion.LIMPIEZA) {
+                if (entradaHoy) {
+                    prioridad = "URGENTE";
+                } else if (proximaEntrada != null && proximaEntrada.equals(hoy.plusDays(1))) {
+                    prioridad = "ALTA";
+                } else {
+                    prioridad = "NORMAL";
+                }
+            }
+
+            return HabitacionOperacionDTO.of(
+                    h,
+                    proximaEntrada,
+                    horaProximaEntrada,
+                    entradaHoy,
+                    salidaHoy,
+                    excedida,
+                    horaSalidaPrevista,
+                    prioridad
+            );
+        }).toList();
     }
 
     @Transactional
@@ -68,11 +157,12 @@ public class HabitacionService {
         boolean esAdmin = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
 
-        // Limpieza solo puede ejecutar la transición específica LIMPIEZA -> LIBRE
+        // Limpieza solo puede actuar sobre habitaciones en LIMPIEZA (para liberarlas o reportar mantenimiento)
         if (esLimpieza && !esAdmin) {
-            if (actual != EstadoHabitacion.LIMPIEZA || destino != EstadoHabitacion.LIBRE) {
+            boolean destinoPermitido = (destino == EstadoHabitacion.LIBRE || destino == EstadoHabitacion.MANTENIMIENTO);
+            if (actual != EstadoHabitacion.LIMPIEZA || !destinoPermitido) {
                 throw new IllegalArgumentException(
-                        "El personal de limpieza solo puede pasar habitaciones de LIMPIEZA a LIBRE."
+                        "El personal de limpieza solo puede pasar habitaciones de LIMPIEZA a LIBRE o MANTENIMIENTO."
                 );
             }
         }

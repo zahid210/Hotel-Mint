@@ -108,6 +108,52 @@ class HabitacionYReservaIntegridadTest {
     }
 
     @Test
+    void personalLimpiezaPuedeReportarMantenimientoDesdeLimpieza() {
+        autenticarComo("ROLE_LIMPIEZA");
+        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.LIMPIEZA).precioNoche(BigDecimal.valueOf(100)).tipo(Habitacion.TipoHabitacion.SIMPLE).build();
+        when(habitRepo.findWithLockById(1)).thenReturn(Optional.of(hab));
+
+        var resp = habitacionService.cambiarEstado(1, "MANTENIMIENTO");
+        assertEquals("MANTENIMIENTO", resp.estado());
+        assertEquals(EstadoHabitacion.MANTENIMIENTO, hab.getEstado());
+    }
+
+    @Test
+    void listarOperacionCalculaPrioridadUrgenteCuandoEntradaEsHoy() {
+        LocalDate hoy = LocalDate.now();
+        Habitacion hab = Habitacion.builder()
+                .id(1)
+                .numero("106")
+                .piso(1)
+                .tipo(Habitacion.TipoHabitacion.SIMPLE)
+                .capacidad(2)
+                .precioNoche(BigDecimal.valueOf(80))
+                .estado(EstadoHabitacion.LIMPIEZA)
+                .build();
+
+        Reserva confirmadaHoy = Reserva.builder()
+                .id(UUID.randomUUID())
+                .habitacion(hab)
+                .estado(EstadoReserva.CONFIRMADA)
+                .fechaEntrada(hoy)
+                .fechaSalida(hoy.plusDays(2))
+                .horaEntradaAcordada(LocalTime.of(15, 0))
+                .build();
+
+        when(habitRepo.findAllByOrderByNumeroAsc()).thenReturn(List.of(hab));
+        when(reservaRepo.findActivasParaDashboard(hoy)).thenReturn(List.of(confirmadaHoy));
+
+        var lista = habitacionService.listarOperacion();
+        assertEquals(1, lista.size());
+        var dto = lista.get(0);
+        assertEquals("106", dto.numero());
+        assertEquals("LIMPIEZA", dto.estado());
+        assertTrue(dto.entradaHoy());
+        assertEquals("URGENTE", dto.prioridad());
+        assertEquals(LocalTime.of(15, 0), dto.horaProximaEntrada());
+    }
+
+    @Test
     void checkOutBloqueadoSiExistenPedidosPendientes() {
         UUID reservaId = UUID.randomUUID();
         Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.OCUPADA).precioNoche(BigDecimal.valueOf(100)).tipo(Habitacion.TipoHabitacion.SIMPLE).build();
@@ -154,5 +200,32 @@ class HabitacionYReservaIntegridadTest {
         assertEquals("CHECKOUT", resp.estado());
         assertEquals(EstadoHabitacion.LIMPIEZA, hab.getEstado());
         assertEquals("LIMPIEZA", resp.habitacionEstado());
+    }
+
+    @Test
+    void checkInBloqueadoSiHabitacionEnLimpieza() {
+        UUID reservaId = UUID.randomUUID();
+        Habitacion hab = Habitacion.builder()
+                .id(1)
+                .numero("101")
+                .estado(EstadoHabitacion.LIMPIEZA)
+                .precioNoche(BigDecimal.valueOf(100))
+                .tipo(Habitacion.TipoHabitacion.SIMPLE)
+                .build();
+
+        Reserva reserva = Reserva.builder()
+                .id(reservaId)
+                .habitacion(hab)
+                .estado(EstadoReserva.CONFIRMADA)
+                .fechaEntrada(LocalDate.now())
+                .fechaSalida(LocalDate.now().plusDays(1))
+                .build();
+
+        when(reservaRepo.findByIdAndEstado(reservaId, EstadoReserva.CONFIRMADA)).thenReturn(Optional.of(reserva));
+
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
+                reservaService.realizarCheckIn(reservaId)
+        );
+        assertTrue(ex.getMessage().contains("limpieza"));
     }
 }

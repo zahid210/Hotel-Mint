@@ -1,8 +1,10 @@
-import {useState} from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatFecha, formatSoles, capitalizar } from '@/lib/format'
 import { ESTADO_CFG } from '@/lib/estadoReserva'
-import {Reserva} from '@/services/reservaService'
+import { Reserva } from '@/services/reservaService'
+import { pagoService, type CuentaReserva, type PagoForm } from '@/services/pagoService'
+import { useAuthStore } from '@/store/useAuthStore'
 import { ErrorBanner } from '@/components/ui'
 
 // ── Helpers de formato ────────────────────────────────────────
@@ -64,8 +66,80 @@ interface Props {
 export function ReservaDetailPanel({
                                        reserva, procesando, hoy, onClose, onCheckIn, onCheckOut, onCancelar, onMensaje
                                    }: Props) {
+    const rol = useAuthStore(s => s.rol)
+    const esAdmin = rol === 'ADMIN'
+
     const [confirmandoCancelacion, setConfirmandoCancelacion] = useState(false)
     const [errorAccion, setErrorAccion] = useState<string | null>(null)
+
+    const [cuenta, setCuenta] = useState<CuentaReserva | null>(null)
+    const [formPagoAbierto, setFormPagoAbierto] = useState(false)
+    const [montoPago, setMontoPago] = useState('')
+    const [metodoPago, setMetodoPago] = useState<PagoForm['metodoPago']>('EFECTIVO')
+    const [refPago, setRefPago] = useState('')
+    const [guardandoPago, setGuardandoPago] = useState(false)
+
+    const cargarCuenta = useCallback(async () => {
+        try {
+            const data = await pagoService.obtenerCuenta(reserva.id)
+            setCuenta(data)
+            if (data.saldoPendiente > 0) {
+                setMontoPago(String(data.saldoPendiente))
+            } else {
+                setMontoPago('')
+            }
+        } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
+        }
+    }, [reserva.id])
+
+    useEffect(() => {
+        setConfirmandoCancelacion(false)
+        setErrorAccion(null)
+        setFormPagoAbierto(false)
+        void cargarCuenta()
+    }, [reserva.id, reserva.totalEstancia, reserva.totalConsumo, cargarCuenta])
+
+    const handleRegistrarPago = async () => {
+        const valor = Number(montoPago)
+        if (!valor || valor <= 0) {
+            setErrorAccion('Ingresa un monto válido mayor a 0')
+            return
+        }
+        setGuardandoPago(true)
+        setErrorAccion(null)
+        try {
+            await pagoService.registrarPago(reserva.id, {
+                monto: valor,
+                metodoPago,
+                referencia: refPago.trim() || undefined,
+            })
+            setFormPagoAbierto(false)
+            setRefPago('')
+            onMensaje(`Pago de ${formatSoles(valor)} registrado`)
+            await cargarCuenta()
+        } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
+            setErrorAccion(e instanceof Error ? e.message : 'Error al registrar pago')
+        } finally {
+            setGuardandoPago(false)
+        }
+    }
+
+    const handleReembolsar = async (pagoId: string) => {
+        setGuardandoPago(true)
+        setErrorAccion(null)
+        try {
+            await pagoService.reembolsarPago(pagoId)
+            onMensaje('Pago reembolsado')
+            await cargarCuenta()
+        } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
+            setErrorAccion(e instanceof Error ? e.message : 'Error al reembolsar')
+        } finally {
+            setGuardandoPago(false)
+        }
+    }
 
     const excedida =
         reserva.estado === 'CHECKIN' &&
@@ -293,6 +367,125 @@ export function ReservaDetailPanel({
       {formatSoles(totalFinal)}
     </span>
                     </div>
+
+                    {cuenta && (
+                        <div className="pt-2 mt-2 border-t border-gray-200/70 space-y-1">
+                            <div className="flex justify-between items-baseline text-xs">
+                                <span className="text-gray-400">Pagado</span>
+                                <span className="font-mono font-medium text-emerald-600">
+                                    {formatSoles(cuenta.totalPagado)}
+                                </span>
+                            </div>
+                            <div className="flex justify-between items-baseline text-xs">
+                                <span className="text-gray-400">Saldo pendiente</span>
+                                <span className={`font-mono font-semibold ${
+                                    cuenta.saldoPendiente > 0 ? 'text-amber-600' : 'text-emerald-600'
+                                }`}>
+                                    {cuenta.saldoPendiente > 0
+                                        ? formatSoles(cuenta.saldoPendiente)
+                                        : 'Pagado ✓'}
+                                </span>
+                            </div>
+
+                            {cuenta.pagos.length > 0 && (
+                                <div className="pt-1.5 space-y-1">
+                                    {cuenta.pagos.map(p => (
+                                        <div
+                                            key={p.id}
+                                            className="flex items-center justify-between text-[11px] text-gray-500"
+                                        >
+                                            <span className={p.estadoPago === 'REEMBOLSADO' ? 'line-through text-gray-400' : ''}>
+                                                {capitalizar(p.metodoPago)} · {formatSoles(p.monto)}
+                                            </span>
+                                            {esAdmin && p.estadoPago === 'PAGADO' && (
+                                                <button
+                                                    type="button"
+                                                    disabled={guardandoPago}
+                                                    onClick={() => void handleReembolsar(p.id)}
+                                                    className="text-[10px] text-gray-400 hover:text-red-500 transition-colors"
+                                                >
+                                                    Reembolsar
+                                                </button>
+                                            )}
+                                            {p.estadoPago === 'REEMBOLSADO' && (
+                                                <span className="text-[10px] text-gray-400">Reembolsado</span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {reserva.estado !== 'CANCELADA' && (
+                                <div className="pt-2">
+                                    {!formPagoAbierto ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setMontoPago(
+                                                    cuenta.saldoPendiente > 0
+                                                        ? String(cuenta.saldoPendiente)
+                                                        : ''
+                                                )
+                                                setFormPagoAbierto(true)
+                                            }}
+                                            className="w-full py-1.5 text-[11px] font-medium text-brand
+                                             border border-brand/25 rounded-md bg-white
+                                             hover:bg-brand-soft transition-colors"
+                                        >
+                                            + Registrar pago
+                                        </button>
+                                    ) : (
+                                        <div className="space-y-2 pt-1">
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                <input
+                                                    type="number"
+                                                    step="0.01"
+                                                    min="0.01"
+                                                    value={montoPago}
+                                                    onChange={e => setMontoPago(e.target.value)}
+                                                    placeholder="Monto S/"
+                                                    className="t-input py-1 px-2 text-xs font-mono"
+                                                />
+                                                <select
+                                                    value={metodoPago}
+                                                    onChange={e => setMetodoPago(e.target.value as PagoForm['metodoPago'])}
+                                                    className="t-input py-1 px-2 text-xs"
+                                                >
+                                                    <option value="EFECTIVO">Efectivo</option>
+                                                    <option value="TARJETA">Tarjeta</option>
+                                                    <option value="TRANSFERENCIA">Transferencia</option>
+                                                </select>
+                                            </div>
+                                            <input
+                                                type="text"
+                                                value={refPago}
+                                                onChange={e => setRefPago(e.target.value)}
+                                                placeholder="Referencia / N° operación (opcional)"
+                                                className="t-input py-1 px-2 text-xs"
+                                            />
+                                            <div className="flex gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={guardandoPago}
+                                                    onClick={() => void handleRegistrarPago()}
+                                                    className="t-btn-primary flex-1 py-1 text-xs"
+                                                >
+                                                    {guardandoPago ? '...' : 'Guardar'}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFormPagoAbierto(false)}
+                                                    className="t-btn-ghost py-1 px-2 text-xs"
+                                                >
+                                                    Cancelar
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
 
                 {/* Notas */}
