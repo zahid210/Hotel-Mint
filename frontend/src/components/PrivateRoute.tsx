@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useAuthStore } from '@/store/useAuthStore.ts'
-import { LoginPage } from '@/features/auth/LoginPage.tsx'
+import { useAuthStore } from '@/store/useAuthStore'
+import { LoginPage } from '@/features/auth/LoginPage'
 import { authService } from '@/services/authService'
 
 interface Props {

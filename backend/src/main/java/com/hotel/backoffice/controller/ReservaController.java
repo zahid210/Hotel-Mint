@@ -1,7 +1,9 @@
 package com.hotel.backoffice.controller;
 
 import com.hotel.backoffice.dto.request.ReservaRequestDTO;
+import com.hotel.backoffice.dto.response.PaginaResponseDTO;
 import com.hotel.backoffice.dto.response.ReservaResponseDTO;
+import com.hotel.backoffice.service.IdempotenciaService;
 import com.hotel.backoffice.service.ReservaService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +20,7 @@ import java.util.UUID;
 public class ReservaController {
 
     private final ReservaService service;
-    private final com.hotel.backoffice.service.IdempotenciaService idempotenciaService;
+    private final IdempotenciaService idempotenciaService;
 
     @GetMapping
     public ResponseEntity<?> listar(
@@ -28,8 +30,8 @@ public class ReservaController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         if (page != null) {
-            return ResponseEntity.ok(service.listarPaginado(
-                    estado, estados, q, page, size != null ? size : 20));
+            return ResponseEntity.ok(PaginaResponseDTO.from(
+                    service.listarPaginado(estado, estados, q, page, size != null ? size : 20)));
         }
         if (estado != null && !estado.isBlank()) {
             return ResponseEntity.ok(service.listarPorEstado(estado));
@@ -56,21 +58,14 @@ public class ReservaController {
     public ResponseEntity<ReservaResponseDTO> crear(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody ReservaRequestDTO dto) {
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            var existente = idempotenciaService.buscar(idempotencyKey);
-            if (existente.isPresent()) {
-                ReservaResponseDTO cached = idempotenciaService.deserializar(
-                        existente.get().getRespuestaJson(), ReservaResponseDTO.class);
-                return ResponseEntity.status(existente.get().getStatusCode()).body(cached);
-            }
-        }
-
-        ReservaResponseDTO creada = service.crearReserva(dto);
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            idempotenciaService.registrar(idempotencyKey, "Reserva", creada.id().toString(),
-                    HttpStatus.CREATED.value(), creada);
-        }
-        return ResponseEntity.status(HttpStatus.CREATED).body(creada);
+        return idempotenciaService.ejecutar(
+                idempotencyKey,
+                "Reserva",
+                HttpStatus.CREATED.value(),
+                ReservaResponseDTO.class,
+                r -> r.id().toString(),
+                () -> service.crearReserva(dto)
+        );
     }
 
     @PatchMapping("/{id}/checkin")

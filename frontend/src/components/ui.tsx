@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Modal } from './Modal'
 
 // ── Botón circular de refrescar ────────────────────────────────
 export function RefreshButton({
@@ -73,13 +74,15 @@ export function FormActions({
     texto,
     textoGuardando,
     minAncho = '',
+    submit = false,
 }: {
     onCancelar: () => void
-    onGuardar: () => void
+    onGuardar?: () => void
     guardando?: boolean
     texto: string
     textoGuardando?: string
     minAncho?: string
+    submit?: boolean
 }) {
     return (
         <div className="flex justify-end gap-2 pt-1">
@@ -87,14 +90,65 @@ export function FormActions({
                 Cancelar
             </button>
             <button
-                type="button"
-                onClick={onGuardar}
+                type={submit ? 'submit' : 'button'}
+                onClick={submit ? undefined : onGuardar}
                 disabled={guardando}
                 className={`t-btn-primary ${minAncho}`}
             >
                 {guardando ? (textoGuardando ?? texto) : texto}
             </button>
         </div>
+    )
+}
+
+// ── Modal de confirmación accesible (reemplaza window.confirm) ──
+export function ConfirmModal({
+    abierto,
+    titulo,
+    mensaje,
+    textoConfirmar = 'Confirmar',
+    peligro = false,
+    procesando = false,
+    onConfirmar,
+    onCancelar,
+}: {
+    abierto: boolean
+    titulo: string
+    mensaje: string
+    textoConfirmar?: string
+    peligro?: boolean
+    procesando?: boolean
+    onConfirmar: () => void | Promise<void>
+    onCancelar: () => void
+}) {
+    return (
+        <Modal abierto={abierto} titulo={titulo} onCerrar={onCancelar}>
+            <div className="space-y-5">
+                <p className="text-[13px] text-gray-600 leading-relaxed">
+                    {mensaje}
+                </p>
+                <div className="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        onClick={onCancelar}
+                        disabled={procesando}
+                        className="t-btn-ghost"
+                    >
+                        Cancelar
+                    </button>
+                    <button
+                        type="button"
+                        disabled={procesando}
+                        onClick={() => void onConfirmar()}
+                        className={peligro
+                            ? 't-btn bg-red-600 text-white hover:bg-red-700'
+                            : 't-btn-primary'}
+                    >
+                        {procesando ? 'Procesando...' : textoConfirmar}
+                    </button>
+                </div>
+            </div>
+        </Modal>
     )
 }
 
@@ -114,8 +168,11 @@ export function ErrorBanner({
         ? 'p-2.5 rounded-xl text-[12px]'
         : 'p-3 rounded-2xl text-[13px]'
     return (
-        <div className={`bg-red-50 border border-red-200 text-red-700 ${base}
-                ${onRetry ? 'flex items-center gap-3' : ''} ${className}`}>
+        <div
+            role="alert"
+            className={`bg-red-50 border border-red-200 text-red-700 ${base}
+                ${onRetry ? 'flex items-center gap-3' : ''} ${className}`}
+        >
             <span>⚠ {children}</span>
             {onRetry && (
                 <button

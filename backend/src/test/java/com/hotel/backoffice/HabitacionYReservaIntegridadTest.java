@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,7 +27,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 class HabitacionYReservaIntegridadTest {
@@ -79,7 +79,7 @@ class HabitacionYReservaIntegridadTest {
         Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.OCUPADA).build();
         when(habitRepo.findWithLockById(1)).thenReturn(Optional.of(hab));
 
-        assertThrows(IllegalArgumentException.class, () ->
+        assertThrows(AccessDeniedException.class, () ->
                 habitacionService.cambiarEstado(1, "LIBRE")
         );
     }

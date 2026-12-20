@@ -1,9 +1,9 @@
 package com.hotel.backoffice.controller;
 
-import com.hotel.backoffice.entity.Auditoria;
+import com.hotel.backoffice.dto.response.AuditoriaResponseDTO;
+import com.hotel.backoffice.dto.response.PaginaResponseDTO;
 import com.hotel.backoffice.service.AuditoriaService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
@@ -19,12 +19,16 @@ public class AuditoriaController {
     private final AuditoriaService auditoriaService;
 
     @GetMapping
-    public ResponseEntity<Page<Auditoria>> listar(
+    public ResponseEntity<PaginaResponseDTO<AuditoriaResponseDTO>> listar(
+            @RequestParam(required = false) String entidad,
+            @RequestParam(required = false) String accion,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size
     ) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
         Pageable pageable = PageRequest.of(Math.max(page, 0), boundedSize);
-        return ResponseEntity.ok(auditoriaService.listar(pageable));
+        return ResponseEntity.ok(PaginaResponseDTO.from(
+                auditoriaService.listar(entidad, accion, q, pageable)));
     }
 }

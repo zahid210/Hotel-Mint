@@ -58,9 +58,9 @@ public class Reserva {
     @Column(name = "checkout_real")
     private LocalDateTime checkoutReal;
 
-    // ── Cargo por día extra (Nivel 2 modificado) ─────────────
-    // 0 si salió antes de medianoche de la fecha de salida
-    // 1 noche completa si salió después de las 00:00
+    // ── Cargo por noches adicionales post-medianoche ──────────
+    // Nota histórica: el nombre de columna/campo es `horas_extra`, pero almacena
+    // la cantidad de noches adicionales (0 si salió antes de 00:00, >=1 si pasó medianoche).
     @Column(name = "horas_extra")
     @Builder.Default
     private Integer horasExtra = 0;
@@ -68,6 +68,11 @@ public class Reserva {
     @Column(name = "cargo_horas_extra", precision = 10, scale = 2)
     @Builder.Default
     private BigDecimal cargoHorasExtra = BigDecimal.ZERO;
+
+    // Tarifa por noche congelada al crear la reserva para que futuros cambios
+    // de precio en la habitación no alteren reservas ni reportes históricos.
+    @Column(name = "precio_noche_acordado", precision = 10, scale = 2)
+    private BigDecimal precioNocheAcordado;
 
     // ── Servicio de habitación ─────────────────────────────────
     // Consumo acumulado de los pedidos ENTREGADO. Se suma al total
@@ -107,6 +112,11 @@ public class Reserva {
             this.totalConsumo = BigDecimal.ZERO;
         if (this.horasExtra == null)
             this.horasExtra = 0;
+        if (this.precioNocheAcordado == null
+                && this.habitacion != null
+                && this.habitacion.getPrecioNoche() != null) {
+            this.precioNocheAcordado = this.habitacion.getPrecioNoche();
+        }
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
     }
@@ -116,67 +126,49 @@ public class Reserva {
         this.updatedAt = LocalDateTime.now();
     }
 
+    /**
+     * Devuelve la tarifa congelada de la reserva, o la de la habitación si es
+     * un registro antiguo/en memoria sin tarifa congelada explícita.
+     */
+    public BigDecimal resolverPrecioNocheEfectivo() {
+        if (this.precioNocheAcordado != null) {
+            return this.precioNocheAcordado;
+        }
+        if (this.habitacion != null && this.habitacion.getPrecioNoche() != null) {
+            return this.habitacion.getPrecioNoche();
+        }
+        return BigDecimal.ZERO;
+    }
+
     // ── NIVEL 2 MODIFICADO: Regla de medianoche ───────────────
-    //
-    // Política del hotel:
-    //   - Si el huésped hace checkout ANTES de las 00:00 de su
-    //     fecha de salida → sin cargo adicional
-    //   - Si el huésped permanece DESPUÉS de las 00:00 de su
-    //     fecha de salida → se cobra 1 noche completa
-    //
-    // Ejemplos:
-    //   fechaSalida = 2026-03-16, checkoutReal = 2026-03-16T11:30
-    //   → dentro del mismo día → SIN CARGO
-    //
-    //   fechaSalida = 2026-03-16, checkoutReal = 2026-03-17T02:00
-    //   → pasó la medianoche del 16 → 1 NOCHE COMPLETA
-    //
-    //   fechaSalida = 2026-03-16, checkoutReal = 2026-03-18T10:00
-    //   → 2 días extra → 2 NOCHES COMPLETAS
-    //
     public void calcularCargoLateCheckout(LocalDateTime momentoCheckout) {
         this.checkoutReal = momentoCheckout;
 
-        // Blindaje: asegurar valores no nulos antes de operar
         if (this.horaSalidaAcordada == null)
             this.horaSalidaAcordada = LocalTime.of(12, 0);
         if (this.cargoHorasExtra == null)
             this.cargoHorasExtra = BigDecimal.ZERO;
 
-        // Medianoche de la fecha de salida acordada
-        // Ej: fechaSalida 2026-03-16 → medianoche = 2026-03-17T00:00:00
         LocalDateTime medianocheSalida = this.fechaSalida
                 .plusDays(1)
                 .atStartOfDay();
 
         if (momentoCheckout.isBefore(medianocheSalida)) {
-            // ── Salió antes de medianoche: sin cargo ─────────
             this.horasExtra      = 0;
             this.cargoHorasExtra = BigDecimal.ZERO;
         } else {
-            // ── Pasó la medianoche: cobrar noches completas ──
-            // Cuenta cuántas noches completas ha pasado
-            // desde la fecha de salida:
-            //   salida 2026-03-16, checkout 2026-03-17T02:00 → 1 noche
-            //   salida 2026-03-16, checkout 2026-03-18T10:00 → 2 noches
             long nochesExtra = ChronoUnit.DAYS.between(
-                    this.fechaSalida,            // día acordado de salida
-                    momentoCheckout.toLocalDate() // día del checkout real
+                    this.fechaSalida,
+                    momentoCheckout.toLocalDate()
             );
 
-            // Mínimo 1 noche extra si pasó la medianoche
             if (nochesExtra < 1) {
                 nochesExtra = 1;
             }
 
             this.horasExtra = (int) nochesExtra;
 
-            // Blindaje en precioNoche antes de multiplicar
-            BigDecimal precio = (this.habitacion != null
-                    && this.habitacion.getPrecioNoche() != null)
-                    ? this.habitacion.getPrecioNoche()
-                    : BigDecimal.ZERO;
-
+            BigDecimal precio = resolverPrecioNocheEfectivo();
             this.cargoHorasExtra = precio
                     .multiply(BigDecimal.valueOf(nochesExtra))
                     .setScale(2, RoundingMode.HALF_UP);
@@ -184,17 +176,7 @@ public class Reserva {
     }
 
     // ── Noches facturables basadas en horas reales de ocupación ──
-//
-// Fórmula: ceil(horas_totales / 24)
-//
-// Esto resuelve casos como:
-//   Entrada 07:00 → Salida 20:00 del día siguiente = 37h = 2 noches
-//   Entrada 15:00 → Salida 12:00 del día siguiente = 21h = 1 noche
-//
-// Mínimo siempre: 1 noche (nunca se cobra menos aunque sean pocas horas)
-//
     public long calcularNochesFacturables() {
-        // Construir los datetime completos de entrada y salida
         LocalTime entrada = (this.horaEntradaAcordada != null)
                 ? this.horaEntradaAcordada
                 : LocalTime.of(15, 0);
@@ -206,23 +188,13 @@ public class Reserva {
         LocalDateTime dtEntrada = this.fechaEntrada.atTime(entrada);
         LocalDateTime dtSalida  = this.fechaSalida.atTime(salida);
 
-        // Horas totales de ocupación
         long minutos = ChronoUnit.MINUTES.between(dtEntrada, dtSalida);
-
-        // Redondeo hacia arriba: 21h = 1 noche, 37h = 2 noches
         long noches = (long) Math.ceil(minutos / 60.0 / 24.0);
-
-        // Mínimo 1 noche siempre
         return Math.max(noches, 1);
     }
 
     public BigDecimal calcularTotalEstancia() {
-        BigDecimal precio = (this.habitacion != null
-                && this.habitacion.getPrecioNoche() != null)
-                ? this.habitacion.getPrecioNoche()
-                : BigDecimal.ZERO;
-
-        // Usar noches facturables (basadas en horas reales)
+        BigDecimal precio = resolverPrecioNocheEfectivo();
         long noches = calcularNochesFacturables();
 
         BigDecimal totalNoches = precio
@@ -232,7 +204,6 @@ public class Reserva {
                 ? this.cargoHorasExtra
                 : BigDecimal.ZERO;
 
-        // Consumos de servicio de habitación (pedidos ENTREGADO)
         BigDecimal consumo = (this.totalConsumo != null)
                 ? this.totalConsumo
                 : BigDecimal.ZERO;

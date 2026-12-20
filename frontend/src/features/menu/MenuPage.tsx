@@ -3,7 +3,7 @@ import { formatSoles, capitalizar } from '@/lib/format'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Modal } from '@/components/Modal'
-import { RowAction, FormActions, ErrorBanner, ToolbarActions } from '@/components/ui'
+import { RowAction, FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
 import {
     menuService,
     MenuItem,
@@ -31,12 +31,14 @@ export function MenuPage({ onMensaje }: Props) {
     const [filtroCat, setFiltroCat] = useState<string>('TODAS')
     const [busqueda,  setBusqueda]  = useState('')
 
-    const [modalAbierto, setModalAbierto] = useState(false)
-    const [editando,     setEditando]     = useState<MenuItem | null>(null)
-    const [form,         setForm]         = useState<MenuItemForm>(FORM_VACIO)
-    const [guardando,    setGuardando]    = useState(false)
-    const [errorForm,    setErrorForm]    = useState<string | null>(null)
-    const [eliminandoId, setEliminandoId] = useState<number | null>(null)
+    const [modalAbierto,   setModalAbierto]   = useState(false)
+    const [editando,       setEditando]       = useState<MenuItem | null>(null)
+    const [form,           setForm]           = useState<MenuItemForm>(FORM_VACIO)
+    const [precioInput,    setPrecioInput]    = useState('')
+    const [guardando,      setGuardando]      = useState(false)
+    const [errorForm,      setErrorForm]      = useState<string | null>(null)
+    const [eliminandoId,   setEliminandoId]   = useState<number | null>(null)
+    const [itemAEliminar,  setItemAEliminar]  = useState<MenuItem | null>(null)
 
     const cargar = useCallback(async () => {
         try {
@@ -67,6 +69,7 @@ export function MenuPage({ onMensaje }: Props) {
     const abrirCrear = () => {
         setEditando(null)
         setForm(FORM_VACIO)
+        setPrecioInput('')
         setErrorForm(null)
         setModalAbierto(true)
     }
@@ -80,49 +83,56 @@ export function MenuPage({ onMensaje }: Props) {
             precio: item.precio,
             disponible: item.disponible,
         })
+        setPrecioInput(String(item.precio))
         setErrorForm(null)
         setModalAbierto(true)
     }
 
-    const guardar = async () => {
+    const guardar = async (e: React.FormEvent) => {
+        e.preventDefault()
         const nombre = form.nombre.trim()
+        const precio = Number(precioInput)
         if (!nombre) return setErrorForm('El nombre del producto es obligatorio')
         if (!form.categoria) return setErrorForm('Selecciona una categoría')
-        if (form.precio <= 0) return setErrorForm('El precio debe ser mayor a 0')
+        if (!precio || precio <= 0) return setErrorForm('El precio debe ser mayor a 0')
 
         setGuardando(true)
         setErrorForm(null)
         try {
+            const payload: MenuItemForm = {
+                ...form,
+                nombre,
+                precio,
+                descripcion: (form.descripcion ?? '').trim() || null,
+            }
             if (editando) {
-                await menuService.actualizar(editando.id, {
-                    ...form, nombre,
-                    descripcion: (form.descripcion ?? '').trim() || null,
-                })
+                await menuService.actualizar(editando.id, payload)
                 onMensaje('Producto actualizado')
             } else {
-                await menuService.crear({
-                    ...form, nombre,
-                    descripcion: (form.descripcion ?? '').trim() || null,
-                })
+                await menuService.crear(payload)
                 onMensaje('Producto agregado a la tienda')
             }
             setModalAbierto(false)
             await cargar()
-        } catch (e: unknown) {
-            setErrorForm(e instanceof Error ? e.message : 'Error al guardar')
+        } catch (err: unknown) {
+            if (esSesionExpirada(err)) return
+            setErrorForm(err instanceof Error ? err.message : 'Error al guardar')
         } finally {
             setGuardando(false)
         }
     }
 
-    const eliminar = async (item: MenuItem) => {
-        setEliminandoId(item.id)
+    const confirmarEliminar = async () => {
+        if (!itemAEliminar) return
+        setEliminandoId(itemAEliminar.id)
         try {
-            await menuService.eliminar(item.id)
+            await menuService.eliminar(itemAEliminar.id)
+            setItemAEliminar(null)
             onMensaje('Producto retirado de la tienda')
             await cargar()
         } catch (e: unknown) {
             if (!esSesionExpirada(e)) {
+                setItemAEliminar(null)
                 onMensaje(e instanceof Error ? e.message : 'Error al eliminar')
             }
         } finally {
@@ -132,8 +142,7 @@ export function MenuPage({ onMensaje }: Props) {
 
     if (cargando && items.length === 0) return (
         <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-      <span className="w-4 h-4 border-2 border-gray-200 border-t-apple
-                       t-spin animate-spin" />
+            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
             Cargando tienda...
         </div>
     )
@@ -141,12 +150,12 @@ export function MenuPage({ onMensaje }: Props) {
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
 
-            {/* ── Controles ─────────────────────────────────────── */}
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
                 <div className="t-seg flex-wrap">
                     {(['TODAS', ...CATEGORIAS] as string[]).map(c => (
                         <button
                             key={c}
+                            type="button"
                             onClick={() => setFiltroCat(c)}
                             className={`t-seg-btn ${filtroCat === c ? 't-seg-btn--active' : ''}`}
                         >
@@ -166,16 +175,16 @@ export function MenuPage({ onMensaje }: Props) {
 
                 <ToolbarActions
                     onRefresh={() => cargar().then(() => onMensaje('Tienda actualizada'))}
+                    cargando={cargando}
                     refreshAriaLabel="Actualizar tienda"
                     crear={esAdmin ? { onClick: abrirCrear, label: '+ Producto' } : undefined}
                 />
             </div>
 
             {error && (
-                <ErrorBanner>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
             )}
 
-            {/* ── Tabla ─────────────────────────────────────── */}
             <div className="flex-1 min-h-0 overflow-auto t-card">
                 {filtradas.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
@@ -185,69 +194,65 @@ export function MenuPage({ onMensaje }: Props) {
                 ) : (
                     <table className="w-full border-collapse text-[13px]">
                         <thead className="sticky top-0 z-10">
-                        <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
-                            {['Producto', 'Descripción', 'Categoría', 'Precio', 'Estado', '']
-                                .map((col, i) => (
-                                    <th key={i} className="t-th">{col}</th>
-                                ))}
-                        </tr>
+                            <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
+                                {['Producto', 'Descripción', 'Categoría', 'Precio', 'Estado', '']
+                                    .map((col, i) => (
+                                        <th key={i} className="t-th">{col}</th>
+                                    ))}
+                            </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
-                        {filtradas.map(item => (
-                            <tr
-                                key={item.id}
-                                className="bg-white hover:bg-gray-50/80 transition-colors"
-                            >
-                                <td className="t-td font-medium whitespace-nowrap text-ink">
-                                    {item.nombre}
-                                </td>
-                                <td className="t-td text-gray-400 max-w-64 truncate">
-                                    {item.descripcion ?? '—'}
-                                </td>
-                                <td className="t-td">
-                    <span className="t-badge bg-gray-100 text-gray-600 border-transparent">
-                        {capitalizar(LABEL_CATEGORIA[item.categoria] ?? item.categoria)}
-                    </span>
-                                </td>
-                                <td className="t-td font-mono whitespace-nowrap">
-                                    {formatSoles(item.precio)}
-                                </td>
-                                <td className="t-td">
-                                    {item.disponible ? (
-                                        <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
-                                            <span className="w-1.5 h-1.5 t-dot bg-green-500" />
-                                            Disponible
+                            {filtradas.map(item => (
+                                <tr
+                                    key={item.id}
+                                    className="bg-white hover:bg-gray-50/80 transition-colors"
+                                >
+                                    <td className="t-td font-medium whitespace-nowrap text-ink">
+                                        {item.nombre}
+                                    </td>
+                                    <td className="t-td text-gray-400 max-w-64 truncate">
+                                        {item.descripcion ?? '—'}
+                                    </td>
+                                    <td className="t-td">
+                                        <span className="t-badge bg-gray-100 text-gray-600 border-transparent">
+                                            {capitalizar(LABEL_CATEGORIA[item.categoria] ?? item.categoria)}
                                         </span>
-                                    ) : (
-                                        <span className="text-[11px] text-gray-400">Agotado</span>
-                                    )}
-                                </td>
-                                <td className="t-td text-right">
-                                    {esAdmin && (
-                                        <>
-                                            <RowAction
-                                                onClick={() => abrirEditar(item)}
-                                                title="Editar producto"
-                                            >
-                                                Editar
-                                            </RowAction>
-                                            <RowAction
-                                                color="gris"
-                                                onClick={() => {
-                                                    if (window.confirm(
-                                                        `¿Retirar "${item.nombre}" de la tienda?`
-                                                    )) void eliminar(item)
-                                                }}
-                                                disabled={eliminandoId === item.id}
-                                                title="Retirar de la tienda"
-                                            >
-                                                {eliminandoId === item.id ? '...' : 'Quitar'}
-                                            </RowAction>
-                                        </>
-                                    )}
-                                </td>
-                            </tr>
-                        ))}
+                                    </td>
+                                    <td className="t-td font-mono whitespace-nowrap">
+                                        {formatSoles(item.precio)}
+                                    </td>
+                                    <td className="t-td">
+                                        {item.disponible ? (
+                                            <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
+                                                <span className="w-1.5 h-1.5 t-dot bg-green-500" />
+                                                Disponible
+                                            </span>
+                                        ) : (
+                                            <span className="text-[11px] text-gray-400">Agotado</span>
+                                        )}
+                                    </td>
+                                    <td className="t-td text-right">
+                                        {esAdmin && (
+                                            <>
+                                                <RowAction
+                                                    onClick={() => abrirEditar(item)}
+                                                    title="Editar producto"
+                                                >
+                                                    Editar
+                                                </RowAction>
+                                                <RowAction
+                                                    color="gris"
+                                                    onClick={() => setItemAEliminar(item)}
+                                                    disabled={eliminandoId === item.id}
+                                                    title="Retirar de la tienda"
+                                                >
+                                                    {eliminandoId === item.id ? '...' : 'Quitar'}
+                                                </RowAction>
+                                            </>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 )}
@@ -257,19 +262,19 @@ export function MenuPage({ onMensaje }: Props) {
                 {filtradas.length} de {items.length} productos
             </div>
 
-            {/* ── Modal crear/editar ────────────────────────────── */}
             <Modal
                 abierto={modalAbierto}
                 titulo={editando ? 'Editar producto' : 'Nuevo producto'}
                 onCerrar={() => setModalAbierto(false)}
             >
-                <div className="space-y-4">
+                <form onSubmit={e => void guardar(e)} className="space-y-4">
                     <div>
                         <label className="t-label" htmlFor="mi-nombre">
                             Nombre del producto *
                         </label>
                         <input
                             id="mi-nombre"
+                            maxLength={100}
                             value={form.nombre}
                             onChange={e => setForm({ ...form, nombre: e.target.value })}
                             autoFocus
@@ -283,6 +288,7 @@ export function MenuPage({ onMensaje }: Props) {
                         </label>
                         <textarea
                             id="mi-desc"
+                            maxLength={255}
                             value={form.descripcion ?? ''}
                             onChange={e => setForm({ ...form, descripcion: e.target.value })}
                             rows={2}
@@ -315,10 +321,10 @@ export function MenuPage({ onMensaje }: Props) {
                             <input
                                 id="mi-precio"
                                 type="number"
-                                min="0"
-                                step="0.5"
-                                value={form.precio || ''}
-                                onChange={e => setForm({ ...form, precio: Number(e.target.value) })}
+                                min="0.01"
+                                step="0.01"
+                                value={precioInput}
+                                onChange={e => setPrecioInput(e.target.value)}
                                 className="t-input"
                             />
                         </div>
@@ -340,14 +346,27 @@ export function MenuPage({ onMensaje }: Props) {
 
                     <FormActions
                         onCancelar={() => setModalAbierto(false)}
-                        onGuardar={guardar}
                         guardando={guardando}
                         texto="Guardar"
                         textoGuardando="Guardando..."
                         minAncho="min-w-[92px]"
+                        submit
                     />
-                </div>
+                </form>
             </Modal>
+
+            <ConfirmModal
+                abierto={itemAEliminar !== null}
+                titulo="Retirar producto"
+                mensaje={itemAEliminar
+                    ? `¿Retirar "${itemAEliminar.nombre}" de la tienda? Si tiene pedidos históricos se marcará como agotado.`
+                    : ''}
+                textoConfirmar="Sí, retirar"
+                peligro
+                procesando={eliminandoId !== null}
+                onConfirmar={confirmarEliminar}
+                onCancelar={() => setItemAEliminar(null)}
+            />
         </div>
     )
 }

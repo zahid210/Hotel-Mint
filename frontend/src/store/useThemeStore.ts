@@ -10,7 +10,7 @@ interface ThemeState {
 }
 
 /** Resuelve si el tema efectivo es oscuro según la preferencia. */
-function esOscuro(tema: Tema): boolean {
+export function esOscuro(tema: Tema): boolean {
     if (tema === 'dark')  return true
     if (tema === 'light') return false
     return window.matchMedia('(prefers-color-scheme: dark)').matches

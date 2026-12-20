@@ -2,7 +2,9 @@ package com.hotel.backoffice.controller;
 
 import com.hotel.backoffice.dto.request.PedidoEstadoDTO;
 import com.hotel.backoffice.dto.request.PedidoRequestDTO;
+import com.hotel.backoffice.dto.response.PaginaResponseDTO;
 import com.hotel.backoffice.dto.response.PedidoResponseDTO;
+import com.hotel.backoffice.service.IdempotenciaService;
 import com.hotel.backoffice.service.PedidoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +22,7 @@ import java.util.UUID;
 public class PedidoController {
 
     private final PedidoService service;
-    private final com.hotel.backoffice.service.IdempotenciaService idempotenciaService;
+    private final IdempotenciaService idempotenciaService;
 
     @GetMapping
     public ResponseEntity<?> listar(
@@ -31,8 +33,8 @@ public class PedidoController {
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         if (page != null) {
-            return ResponseEntity.ok(service.listarPaginado(
-                    estado, estados, q, page, size != null ? size : 20));
+            return ResponseEntity.ok(PaginaResponseDTO.from(service.listarPaginado(
+                    estado, estados, q, page, size != null ? size : 20)));
         }
         return ResponseEntity.ok(service.listar(estado, reservaId));
     }
@@ -51,21 +53,14 @@ public class PedidoController {
     public ResponseEntity<PedidoResponseDTO> crear(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody PedidoRequestDTO dto) {
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            var existente = idempotenciaService.buscar(idempotencyKey);
-            if (existente.isPresent()) {
-                PedidoResponseDTO cached = idempotenciaService.deserializar(
-                        existente.get().getRespuestaJson(), PedidoResponseDTO.class);
-                return ResponseEntity.status(existente.get().getStatusCode()).body(cached);
-            }
-        }
-
-        PedidoResponseDTO creado = service.crear(dto);
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            idempotenciaService.registrar(idempotencyKey, "Pedido", creado.id().toString(),
-                    HttpStatus.CREATED.value(), creado);
-        }
-        return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+        return idempotenciaService.ejecutar(
+                idempotencyKey,
+                "Pedido",
+                HttpStatus.CREATED.value(),
+                PedidoResponseDTO.class,
+                p -> p.id().toString(),
+                () -> service.crear(dto)
+        );
     }
 
     @PatchMapping("/{id}/estado")

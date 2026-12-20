@@ -3,11 +3,13 @@ package com.hotel.backoffice.security;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
@@ -22,11 +24,14 @@ public class JwtTokenProvider {
     private final SecretKey secretKey;
     private final long      accessExpirationMs;
     private final long      refreshExpirationMs;
+    private final Clock     clock;
 
+    @Autowired
     public JwtTokenProvider(
             @Value("${app.jwt.secret}")                  String secret,
             @Value("${app.jwt.expiration-ms}")            long accessExpirationMs,
-            @Value("${app.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs) {
+            @Value("${app.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs,
+            Clock clock) {
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException(
                     "app.jwt.secret no configurado: define la variable JWT_SECRET "
@@ -41,11 +46,11 @@ public class JwtTokenProvider {
                     "app.jwt.refresh-expiration-ms debe ser mayor que app.jwt.expiration-ms."
             );
         }
-        // Keys.hmacShaKeyFor exige HTTPSecureKey >= 32 bytes; lanza
-        // WeakKeyException si el secreto es demasiado corto.
+        // Keys.hmacShaKeyFor exige >= 32 bytes; lanza WeakKeyException si es corto.
         this.secretKey            = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessExpirationMs   = accessExpirationMs;
         this.refreshExpirationMs  = refreshExpirationMs;
+        this.clock                = clock != null ? clock : Clock.systemUTC();
     }
 
     public record AccessTokenData(String email, String rol, String nombre, UUID sessionId) {}
@@ -53,7 +58,7 @@ public class JwtTokenProvider {
 
     // ── Access token (corta duración, cookie HttpOnly) ────────
     public String generarAccessToken(String email, String rol, String nombre, UUID sessionId) {
-        Instant ahora  = Instant.now();
+        Instant ahora  = Instant.now(clock);
         Instant expira = ahora.plusMillis(accessExpirationMs);
 
         return Jwts.builder()
@@ -71,7 +76,7 @@ public class JwtTokenProvider {
 
     // ── Refresh token (larga duración, rotatorio) ─────────────
     public String generarRefreshToken(String email, UUID sessionId, UUID jti) {
-        Instant ahora  = Instant.now();
+        Instant ahora  = Instant.now(clock);
         Instant expira = ahora.plusMillis(refreshExpirationMs);
 
         return Jwts.builder()
@@ -130,6 +135,7 @@ public class JwtTokenProvider {
         if (token == null || token.isBlank()) return null;
         try {
             return Jwts.parser()
+                    .clock(() -> Date.from(Instant.now(clock)))
                     .verifyWith(secretKey)
                     .build()
                     .parseSignedClaims(token)
@@ -139,8 +145,6 @@ public class JwtTokenProvider {
         } catch (MalformedJwtException e) {
             log.warn("Token mal formado");
         } catch (JwtException | IllegalArgumentException e) {
-            // No se loguea e.getMessage(): puede contener datos del token
-            // (claims/header) inyectados por el cliente.
             log.warn("Token inválido: {}", e.getClass().getSimpleName());
         }
         return null;

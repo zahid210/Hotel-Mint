@@ -8,6 +8,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 
 @RestController
@@ -17,6 +19,7 @@ import java.time.LocalDate;
 public class ReporteController {
 
     private final ReporteService service;
+    private final Clock clock;
 
     // ── Reporte por rango de fechas ───────────────────────────
     // GET /api/v1/reportes?inicio=2026-03-01&fin=2026-03-31
@@ -33,21 +36,20 @@ public class ReporteController {
     // ── Atajos de períodos comunes ────────────────────────────
     @GetMapping("/hoy")
     public ResponseEntity<ReporteCompleto> hoy() {
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
         return ResponseEntity.ok(service.generarReporte(hoy, hoy));
     }
 
     @GetMapping("/semana")
     public ResponseEntity<ReporteCompleto> semanaActual() {
-        LocalDate hoy   = LocalDate.now();
-        LocalDate inicio = hoy.with(
-                java.time.DayOfWeek.MONDAY);
+        LocalDate hoy = LocalDate.now(clock);
+        LocalDate inicio = hoy.with(DayOfWeek.MONDAY);
         return ResponseEntity.ok(service.generarReporte(inicio, hoy));
     }
 
     @GetMapping("/mes")
     public ResponseEntity<ReporteCompleto> mesActual() {
-        LocalDate hoy   = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
         LocalDate inicio = hoy.withDayOfMonth(1);
         return ResponseEntity.ok(service.generarReporte(inicio, hoy));
     }

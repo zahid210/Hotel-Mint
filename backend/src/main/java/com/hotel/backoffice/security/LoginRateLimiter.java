@@ -58,12 +58,6 @@ public class LoginRateLimiter {
         }
     }
 
-    public void limpiar(String email, String ip) {
-        limpiar(email);
-        // Note: we don't necessarily clear IP on a single success to avoid allowing brute-force
-        // rotation across passwords, but we can decrement or keep IP clean on successful auth.
-    }
-
     private boolean estaBloqueado(Cache<String, Deque<Long>> cache, String key, int maxIntentos) {
         if (key == null || key.isBlank()) return false;
         Deque<Long> cola = cache.getIfPresent(key);

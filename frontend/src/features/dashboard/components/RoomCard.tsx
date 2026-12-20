@@ -1,29 +1,7 @@
 import { memo } from 'react'
 import { capitalizar } from '@/lib/format'
+import { ESTADO_HAB_CFG } from '@/lib/estadoHabitacion'
 import { HabitacionConReserva } from '../hooks/useDashboard'
-
-const ESTADO_CFG = {
-    LIBRE: {
-        label: 'Libre',
-        bg: 'bg-green-50/80', border: 'border-green-200/60',
-        dot: 'bg-green-500', text: 'text-green-700',
-    },
-    OCUPADA: {
-        label: 'Ocupada',
-        bg: 'bg-red-50/80', border: 'border-red-200/60',
-        dot: 'bg-red-500', text: 'text-red-700',
-    },
-    MANTENIMIENTO: {
-        label: 'Mantenimiento',
-        bg: 'bg-amber-50/80', border: 'border-amber-200/60',
-        dot: 'bg-amber-500', text: 'text-amber-700',
-    },
-    LIMPIEZA: {
-        label: 'Limpieza',
-        bg: 'bg-blue-50/80', border: 'border-blue-200/60',
-        dot: 'bg-blue-500', text: 'text-blue-700',
-    },
-} as const
 
 interface Props {
     habitacion:     HabitacionConReserva
@@ -36,7 +14,7 @@ interface Props {
 export const RoomCard = memo(function RoomCard({
                                                      habitacion, seleccionada, hoy, onClick, onMarcarLista
                                                  }: Props) {
-    const cfg = ESTADO_CFG[habitacion.estado] ?? ESTADO_CFG.LIBRE
+    const cfg = ESTADO_HAB_CFG[habitacion.estado] ?? ESTADO_HAB_CFG.LIBRE
     const res = habitacion.reservaActiva
 
     const pendienteCheckIn =

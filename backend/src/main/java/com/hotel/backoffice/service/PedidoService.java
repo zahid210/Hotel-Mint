@@ -8,17 +8,20 @@ import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
+import java.math.RoundingMode;
+import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -29,10 +32,12 @@ public class PedidoService {
     private final ReservaRepository    reservaRepo;
     private final MenuItemRepository   menuRepo;
     private final UsuarioRepository    usuarioRepo;
+    private final AuditoriaService     auditoriaService;
 
     // ── Listar ───────────────────────────────────────────────
     @Transactional(readOnly = true)
-    public List<PedidoResponseDTO> listar(String estado, UUID reservaId) {        if (reservaId != null) {
+    public List<PedidoResponseDTO> listar(String estado, UUID reservaId) {
+        if (reservaId != null) {
             return pedidoRepo.findByReservaIdOrderByCreatedAtDesc(reservaId)
                     .stream().map(PedidoResponseDTO::from).toList();
         }
@@ -45,12 +50,11 @@ public class PedidoService {
     }
 
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<PedidoResponseDTO> listarPaginado(
+    public Page<PedidoResponseDTO> listarPaginado(
             String estado, List<String> estados, String q, int page, int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
-        org.springframework.data.domain.Pageable pageable =
-                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize,
-                        org.springframework.data.domain.Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0), boundedSize, Sort.by("createdAt").descending());
 
         List<EstadoPedido> filtro = parsearEstados(estado, estados);
         String texto = normalizarBusqueda(q);
@@ -71,7 +75,7 @@ public class PedidoService {
     }
 
     private List<EstadoPedido> parsearEstados(String estado, List<String> estados) {
-        java.util.LinkedHashSet<EstadoPedido> set = new java.util.LinkedHashSet<>();
+        LinkedHashSet<EstadoPedido> set = new LinkedHashSet<>();
         if (estado != null && !estado.isBlank()) {
             for (String valor : estado.split(",")) {
                 set.add(parseEstado(valor));
@@ -89,7 +93,12 @@ public class PedidoService {
     }
 
     private static String normalizarBusqueda(String q) {
-        return q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+        if (q == null || q.isBlank()) return "";
+        String escapado = q.trim().toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escapado + "%";
     }
 
     @Transactional(readOnly = true)
@@ -116,31 +125,39 @@ public class PedidoService {
             throw new IllegalArgumentException("Selecciona al menos un plato del menú.");
         }
 
-        // 1. Congelar precios actuales del menú y agrupar cantidades
+        // 1. Validar estrictamente cada ítem y agrupar cantidades por plato
         Map<Integer, PedidoRequestDTO.ItemPedido> porPlato = new LinkedHashMap<>();
         for (PedidoRequestDTO.ItemPedido item : dto.items()) {
-            if (item.cantidad() == null || item.cantidad() <= 0) continue;
+            if (item == null || item.menuItemId() == null) {
+                throw new IllegalArgumentException("Cada ítem del pedido debe indicar un plato válido.");
+            }
+            if (item.cantidad() == null || item.cantidad() <= 0) {
+                throw new IllegalArgumentException("La cantidad de cada ítem debe ser al menos 1.");
+            }
             porPlato.merge(item.menuItemId(), item,
                     (a, b) -> new PedidoRequestDTO.ItemPedido(
                             a.menuItemId(), a.cantidad() + b.cantidad()));
         }
-        if (porPlato.isEmpty()) {
-            throw new IllegalArgumentException("Selecciona al menos un plato del menú.");
-        }
 
-        Pedido           nuevo      = Pedido.builder()
+        // 2. Cargar todos los platos en una sola consulta SQL (sin N+1)
+        Map<Integer, MenuItem> platos = menuRepo.findAllById(porPlato.keySet()).stream()
+                .collect(Collectors.toMap(MenuItem::getId, Function.identity()));
+
+        Pedido nuevo = Pedido.builder()
                 .reserva(reserva)
                 .habitacion(reserva.getHabitacion())
                 .usuario(usuarioActual())
                 .estado(EstadoPedido.PENDIENTE)
-                .notas(dto.notas() != null ? dto.notas().trim() : null)
+                .notas(dto.notas() != null && !dto.notas().isBlank() ? dto.notas().trim() : null)
                 .build();
 
         BigDecimal total = BigDecimal.ZERO;
         for (PedidoRequestDTO.ItemPedido item : porPlato.values()) {
-            MenuItem plato = menuRepo.findById(item.menuItemId())
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "Plato no encontrado en el menú: " + item.menuItemId()));
+            MenuItem plato = platos.get(item.menuItemId());
+            if (plato == null) {
+                throw new ResourceNotFoundException(
+                        "Plato no encontrado en el menú: " + item.menuItemId());
+            }
             if (!Boolean.TRUE.equals(plato.getDisponible())) {
                 throw new IllegalArgumentException(
                         "El plato '" + plato.getNombre() + "' no está disponible.");
@@ -156,16 +173,19 @@ public class PedidoService {
             total = total.add(pi.getSubtotal());
             nuevo.getItems().add(pi);
         }
-        nuevo.setTotal(total.setScale(2, java.math.RoundingMode.HALF_UP));
+        nuevo.setTotal(total.setScale(2, RoundingMode.HALF_UP));
 
-        return PedidoResponseDTO.from(pedidoRepo.save(nuevo));
+        Pedido guardado = pedidoRepo.save(nuevo);
+        auditoriaService.registrar("CREAR_PEDIDO", "Pedido", guardado.getId(),
+                "Pedido registrado para hab. " + reserva.getHabitacion().getNumero()
+                        + " por S/ " + guardado.getTotal());
+        return PedidoResponseDTO.from(guardado);
     }
 
     // ── Cambiar estado ───────────────────────────────────────
     //  PENDIENTE → ENTREGADO: se suma el total al consumo de la reserva
     //  PENDIENTE → CANCELADO: sin efecto
-    //  ENTREGADO → CANCELADO: se descuenta el consumo (corrección de un pedido
-    //                         que se marcó entregado por error)
+    //  ENTREGADO → CANCELADO: solo si la reserva sigue en CHECKIN (evita alterar cuentas cerradas)
     public PedidoResponseDTO cambiarEstado(UUID id, String estado) {
         Pedido pedido = pedidoRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -189,11 +209,18 @@ public class PedidoService {
         Reserva reserva = reservaRepo.findWithLockById(pedido.getReserva().getId())
                 .orElse(pedido.getReserva());
 
-        // Solo se cobra al consumo a un huésped que sigue en el hotel.
+        // Solo se permite entregar o revertir consumo mientras el huésped sigue en hotel.
         if (nuevo == EstadoPedido.ENTREGADO
                 && reserva.getEstado() != EstadoReserva.CHECKIN) {
             throw new IllegalArgumentException(
                     "No se puede entregar el pedido: el huésped ya no está en la habitación."
+            );
+        }
+        if (actual == EstadoPedido.ENTREGADO && nuevo == EstadoPedido.CANCELADO
+                && reserva.getEstado() != EstadoReserva.CHECKIN) {
+            throw new IllegalStateException(
+                    "No se puede cancelar un pedido entregado de una reserva ya cerrada ("
+                            + reserva.getEstado() + ")."
             );
         }
 
@@ -205,14 +232,18 @@ public class PedidoService {
 
         if (nuevo == EstadoPedido.ENTREGADO) {
             reserva.setTotalConsumo(actualCon.add(pedido.getTotal())
-                    .setScale(2, java.math.RoundingMode.HALF_UP));
+                    .setScale(2, RoundingMode.HALF_UP));
         } else if (actual == EstadoPedido.ENTREGADO && nuevo == EstadoPedido.CANCELADO) {
             BigDecimal nuevoCon = actualCon.subtract(pedido.getTotal())
                     .max(BigDecimal.ZERO);
-            reserva.setTotalConsumo(nuevoCon.setScale(2, java.math.RoundingMode.HALF_UP));
+            reserva.setTotalConsumo(nuevoCon.setScale(2, RoundingMode.HALF_UP));
         }
 
-        return PedidoResponseDTO.from(pedidoRepo.save(pedido));
+        Pedido guardado = pedidoRepo.save(pedido);
+        auditoriaService.registrar("CAMBIO_ESTADO_PEDIDO", "Pedido", guardado.getId(),
+                "Pedido hab. " + reserva.getHabitacion().getNumero()
+                        + " cambió de " + actual + " a " + nuevo + " (S/ " + guardado.getTotal() + ")");
+        return PedidoResponseDTO.from(guardado);
     }
 
     private Usuario usuarioActual() {
@@ -228,7 +259,7 @@ public class PedidoService {
 
     private EstadoPedido parseEstado(String estado) {
         try {
-            return EstadoPedido.valueOf(estado.toUpperCase(Locale.ROOT));
+            return EstadoPedido.valueOf(estado.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(
                     "Estado inválido: debe ser PENDIENTE, ENTREGADO o CANCELADO.");

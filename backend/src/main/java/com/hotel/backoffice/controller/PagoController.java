@@ -3,6 +3,7 @@ package com.hotel.backoffice.controller;
 import com.hotel.backoffice.dto.request.PagoRequestDTO;
 import com.hotel.backoffice.dto.response.CuentaReservaDTO;
 import com.hotel.backoffice.dto.response.PagoResponseDTO;
+import com.hotel.backoffice.service.IdempotenciaService;
 import com.hotel.backoffice.service.PagoService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,13 +22,21 @@ import java.util.UUID;
 public class PagoController {
 
     private final PagoService pagoService;
+    private final IdempotenciaService idempotenciaService;
 
     @PostMapping("/reservas/{id}/pagos")
-    @ResponseStatus(HttpStatus.CREATED)
-    public PagoResponseDTO registrarPago(
+    public ResponseEntity<PagoResponseDTO> registrarPago(
             @PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody PagoRequestDTO dto) {
-        return pagoService.registrarPago(id, dto);
+        return idempotenciaService.ejecutar(
+                idempotencyKey,
+                "Pago",
+                HttpStatus.CREATED.value(),
+                PagoResponseDTO.class,
+                p -> p.id().toString(),
+                () -> pagoService.registrarPago(id, dto)
+        );
     }
 
     @GetMapping("/reservas/{id}/pagos")

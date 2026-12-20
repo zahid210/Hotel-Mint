@@ -4,25 +4,27 @@ import { useAuthStore } from '@/store/useAuthStore'
 import { useDashboard } from './hooks/useDashboard'
 import { RoomCard } from './components/RoomCard'
 import { ReservaDetailPanel } from '@/features/reservas/components/ReservaDetailPanel'
-import { NuevaReservaForm } from '@/features/reservas/NuevaReservaForm'
-import { Modal } from '@/components/Modal'
+import { BottomSheet } from '@/components/BottomSheet'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
 
 type Filtro = 'TODAS' | 'LIBRE' | 'OCUPADA' | 'LIMPIEZA' | 'EXCEDIDAS'
 
-const PISOS = [1, 2, 3, 4, 5]
-
 interface Props {
+    onNuevaReserva: () => void
     onMensaje: (msg: string) => void
     refreshSignal?: number
 }
 
-export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSignal = 0 }: Props) {
+export const DashboardPage = memo(function DashboardPage({
+    onNuevaReserva,
+    onMensaje,
+    refreshSignal = 0,
+}: Props) {
     const {
         habitacionesConReserva,
         stats, HOY, cargando, error, procesando,
         cargar, checkIn, checkOut, cancelar,
-        marcarLista, onReservaCreada,
+        marcarLista,
     } = useDashboard(refreshSignal)
 
     const rol       = useAuthStore(s => s.rol)
@@ -32,7 +34,6 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
         esLimpieza ? 'LIMPIEZA' : 'TODAS'
     )
     const [seleccionadaId, setSeleccionadaId] = useState<number | null>(null)
-    const [modalAbierto,   setModalAbierto]   = useState(false)
 
     const seleccionada = useMemo(
         () => habitacionesConReserva.find(h => h.id === seleccionadaId) ?? null,
@@ -46,8 +47,8 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
     }, [habitacionesConReserva, filtro])
 
     const pisosConHabitaciones = useMemo(() =>
-            PISOS.filter(p => filtradas.some(h => h.piso === p))
-        , [filtradas])
+        Array.from(new Set(filtradas.map(h => h.piso))).sort((a, b) => a - b),
+    [filtradas])
 
     const handleClickCard = useCallback((id: number) => {
         if (esLimpieza) return
@@ -97,8 +98,8 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
       ════════════════════════════════════════════════════ */}
             <div className="flex-1 min-w-0 flex flex-col gap-4 min-h-0">
 
-                {/* ── Stats: tarjetas individuales estilo Apple ─────────── */}
-                <div className="grid grid-cols-4 lg:grid-cols-7 gap-3 flex-shrink-0">
+                {/* ── Stats: tarjetas responsivas ─────────────────────── */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 flex-shrink-0">
                     {[
                         { label: 'Libres',       value: stats.libre,          color: 'text-emerald-600', filtro: 'LIBRE'     },
                         { label: 'Ocupadas',     value: stats.ocupada,        color: 'text-rose-600',    filtro: 'OCUPADA'   },
@@ -152,6 +153,7 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
                             .map(f => (
                                 <button
                                     key={f}
+                                    type="button"
                                     onClick={() => setFiltro(f)}
                                     className={`t-seg-btn ${filtro === f ? 't-seg-btn--active' : ''}`}
                                 >
@@ -184,7 +186,7 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
                             refreshAriaLabel="Actualizar todo"
                             refreshTitulo="Actualizar todo"
                             crear={!esLimpieza
-                                ? { onClick: () => setModalAbierto(true), label: '+ Nueva reserva' }
+                                ? { onClick: onNuevaReserva, label: '+ Nueva reserva' }
                                 : undefined}
                         />
                     </div>
@@ -205,6 +207,7 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
                             <div className="text-4xl opacity-10">▧</div>
                             <div className="text-[13px]">No hay habitaciones en este estado</div>
                             <button
+                                type="button"
                                 onClick={() => setFiltro('TODAS')}
                                 className="text-apple text-[12px] font-medium hover:underline mt-1"
                             >
@@ -276,17 +279,10 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
                         />
                     </div>
 
-                    {/* Móvil: bottom sheet */}
-                    <div className="lg:hidden fixed inset-x-0 bottom-0 z-50
-                    bg-white border-t border-gray-200/40 glass-strong rounded-t-none
-                    shadow-modal max-h-[85vh] overflow-y-auto
-                    animate-[slideUp_0.25s_ease]"
-                         role="dialog"
-                         aria-modal="true"
-                         aria-label={`Detalle de la reserva en habitación ${seleccionada.reservaActiva.habitacionNumero}`}>
-                        <div className="flex justify-center pt-3 pb-1 flex-shrink-0">
-                            <div className="w-10 h-1 bg-gray-300 t-dot" />
-                        </div>
+                    <BottomSheet
+                        ariaLabel={`Detalle de la reserva en habitación ${seleccionada.reservaActiva.habitacionNumero}`}
+                        onCerrar={() => setSeleccionadaId(null)}
+                    >
                         <ReservaDetailPanel
                             reserva={seleccionada.reservaActiva}
                             procesando={procesando}
@@ -297,29 +293,9 @@ export const DashboardPage = memo(function DashboardPage({ onMensaje, refreshSig
                             onCancelar={handleCancelar}
                             onMensaje={onMensaje}
                         />
-                    </div>
-
-                    <div
-                        className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-40"
-                        onClick={() => setSeleccionadaId(null)}
-                    />
+                    </BottomSheet>
                 </>
             )}
-
-            {/* ── Modal Nueva Reserva ──────────────────────────────── */}
-            <Modal
-                abierto={modalAbierto}
-                titulo="Nueva reserva"
-                onCerrar={() => setModalAbierto(false)}
-            >
-                <NuevaReservaForm
-                    onSuccess={() => {
-                        setModalAbierto(false)
-                        onMensaje('Reserva confirmada correctamente')
-                        void onReservaCreada()
-                    }}
-                />
-            </Modal>
         </div>
     )
 })

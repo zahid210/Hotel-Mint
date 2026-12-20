@@ -1,5 +1,4 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { useAuthStore } from '@/store/useAuthStore'
 import { validarPassword } from '@/lib/password'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Modal } from '@/components/Modal'
@@ -28,8 +27,6 @@ const CONST_ROL: Record<RolState, string> = {
 }
 
 export function UsuariosPage({ onMensaje }: Props) {
-    const miRol = useAuthStore(s => s.rol)
-
     const [usuarios,  setUsuarios]  = useState<Usuario[]>([])
     const [cargando,  setCargando]  = useState(true)
     const [error,     setError]     = useState<string | null>(null)
@@ -116,6 +113,7 @@ export function UsuariosPage({ onMensaje }: Props) {
             setModalTipo(null)
             await cargar()
         } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al crear')
         } finally {
             setGuardando(false)
@@ -141,6 +139,7 @@ export function UsuariosPage({ onMensaje }: Props) {
             setModalTipo(null)
             await cargar()
         } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al actualizar')
         } finally {
             setGuardando(false)
@@ -159,6 +158,7 @@ export function UsuariosPage({ onMensaje }: Props) {
             onMensaje('Contraseña actualizada')
             setModalTipo(null)
         } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al actualizar')
         } finally {
             setGuardando(false)
@@ -167,8 +167,7 @@ export function UsuariosPage({ onMensaje }: Props) {
 
     if (cargando && usuarios.length === 0) return (
         <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-      <span className="w-4 h-4 border-2 border-gray-200 border-t-apple
-                       t-spin animate-spin" />
+            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
             Cargando usuarios...
         </div>
     )
@@ -176,7 +175,6 @@ export function UsuariosPage({ onMensaje }: Props) {
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
 
-            {/* ── Controles ─────────────────────────────────── */}
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
                 <input
                     type="text"
@@ -191,16 +189,16 @@ export function UsuariosPage({ onMensaje }: Props) {
 
                 <ToolbarActions
                     onRefresh={() => cargar().then(() => onMensaje('Usuarios actualizados'))}
+                    cargando={cargando}
                     refreshAriaLabel="Actualizar usuarios"
                     crear={{ onClick: abrirCrear, label: '+ Usuario' }}
                 />
             </div>
 
             {error && (
-                <ErrorBanner>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
             )}
 
-            {/* ── Tabla ─────────────────────────────────────── */}
             <div className="flex-1 min-h-0 overflow-auto t-card">
                 {filtrados.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
@@ -210,57 +208,57 @@ export function UsuariosPage({ onMensaje }: Props) {
                 ) : (
                     <table className="w-full border-collapse text-[13px]">
                         <thead className="sticky top-0 z-10">
-                        <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
-                            {['Nombre', 'Email', 'Rol', 'Estado', '']
-                                .map((col, i) => (
-                                    <th key={i} className="t-th">{col}</th>
-                                ))}
-                        </tr>
+                            <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
+                                {['Nombre', 'Email', 'Rol', 'Estado', '']
+                                    .map((col, i) => (
+                                        <th key={i} className="t-th">{col}</th>
+                                    ))}
+                            </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
-                        {filtrados.map(u => (
-                            <tr key={u.id}
-                                className="bg-white hover:bg-gray-50/80 transition-colors">
-                                <td className="t-td font-medium whitespace-nowrap text-ink">
-                                    {u.nombre}
-                                </td>
-                                <td className="t-td font-mono text-gray-400">
-                                    {u.email}
-                                </td>
-                                <td className="t-td">
-                    <span className={`t-badge ${CONST_ROL[u.rol]}`}>
-                        {capitalizar(LABEL_ROL[u.rol])}
-                    </span>
-                                </td>
-                                <td className="t-td">
-                                    {u.activo ? (
-                                        <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
-                                            <span className="w-1.5 h-1.5 t-dot bg-green-500" />
-                                            Activo
+                            {filtrados.map(u => (
+                                <tr key={u.id}
+                                    className="bg-white hover:bg-gray-50/80 transition-colors">
+                                    <td className="t-td font-medium whitespace-nowrap text-ink">
+                                        {u.nombre}
+                                    </td>
+                                    <td className="t-td font-mono text-gray-400">
+                                        {u.email}
+                                    </td>
+                                    <td className="t-td">
+                                        <span className={`t-badge ${CONST_ROL[u.rol]}`}>
+                                            {capitalizar(LABEL_ROL[u.rol])}
                                         </span>
-                                    ) : (
-                                        <span className="text-[11px] text-red-500 font-medium flex items-center gap-1.5">
-                                            <span className="w-1.5 h-1.5 t-dot bg-red-500" />
-                                            Inactivo
-                                        </span>
-                                    )}
-                                </td>
-                                <td className="t-td text-right whitespace-nowrap">
-                                    <RowAction
-                                        onClick={() => abrirEditar(u)}
-                                        title="Editar usuario"
-                                    >
-                                        Editar
-                                    </RowAction>
-                                    <RowAction
-                                        onClick={() => abrirPassword(u)}
-                                        title="Cambiar contraseña"
-                                    >
-                                        Contraseña
-                                    </RowAction>
-                                </td>
-                            </tr>
-                        ))}
+                                    </td>
+                                    <td className="t-td">
+                                        {u.activo ? (
+                                            <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
+                                                <span className="w-1.5 h-1.5 t-dot bg-green-500" />
+                                                Activo
+                                            </span>
+                                        ) : (
+                                            <span className="text-[11px] text-red-500 font-medium flex items-center gap-1.5">
+                                                <span className="w-1.5 h-1.5 t-dot bg-red-500" />
+                                                Inactivo
+                                            </span>
+                                        )}
+                                    </td>
+                                    <td className="t-td text-right whitespace-nowrap">
+                                        <RowAction
+                                            onClick={() => abrirEditar(u)}
+                                            title="Editar usuario"
+                                        >
+                                            Editar
+                                        </RowAction>
+                                        <RowAction
+                                            onClick={() => abrirPassword(u)}
+                                            title="Cambiar contraseña"
+                                        >
+                                            Contraseña
+                                        </RowAction>
+                                    </td>
+                                </tr>
+                            ))}
                         </tbody>
                     </table>
                 )}
@@ -270,7 +268,6 @@ export function UsuariosPage({ onMensaje }: Props) {
                 {filtrados.length} de {usuarios.length} usuarios
             </div>
 
-            {/* ── Modales ─────────────────────────────────────── */}
             <Modal abierto={modalTipo === 'crear'} titulo="Nuevo usuario"
                    onCerrar={() => setModalTipo(null)}>
                 <FormUsuario
@@ -317,22 +314,15 @@ export function UsuariosPage({ onMensaje }: Props) {
                     onCerrar={() => setModalTipo(null)}
                 />
             </Modal>
-
-            {miRol !== 'ADMIN' && (
-                <div className="text-[11px] text-gray-400 text-right">
-                    Solo un administrador puede gestionar usuarios.
-                </div>
-            )}
         </div>
     )
 }
 
-// ── Formulario reutilizable del modal ─────────────────────────
 function FormUsuario({
-                         nombre, email, password, rol, activo,
-                         onChange, errorForm, guardando, accionTexto,
-                         onGuardar, onCerrar, mostrarPassword, mostrarActivo, soloPassword,
-                     }: {
+    nombre, email, password, rol, activo,
+    onChange, errorForm, guardando, accionTexto,
+    onGuardar, onCerrar, mostrarPassword, mostrarActivo, soloPassword,
+}: {
     nombre: string
     email: string
     password: string
@@ -353,8 +343,13 @@ function FormUsuario({
                                activo: boolean; password: string }>) =>
         onChange({ nombre, email, rol, activo: activo ?? true, password, ...p })
 
+    const handleSubmit = (e: React.FormEvent) => {
+        e.preventDefault()
+        onGuardar()
+    }
+
     return (
-        <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
             {!soloPassword && (
                 <>
                     <div>
@@ -363,6 +358,7 @@ function FormUsuario({
                         </label>
                         <input
                             id="us-nombre"
+                            maxLength={100}
                             value={nombre}
                             onChange={e => set({ nombre: e.target.value })}
                             autoComplete="off"
@@ -378,6 +374,7 @@ function FormUsuario({
                         <input
                             id="us-email"
                             type="email"
+                            maxLength={150}
                             value={email}
                             onChange={e => set({ email: e.target.value })}
                             autoComplete="off"
@@ -423,6 +420,7 @@ function FormUsuario({
                     <input
                         id="us-pass"
                         type="password"
+                        maxLength={72}
                         value={password}
                         onChange={e => set({ password: e.target.value })}
                         autoComplete="new-password"
@@ -439,12 +437,12 @@ function FormUsuario({
 
             <FormActions
                 onCancelar={onCerrar}
-                onGuardar={onGuardar}
                 guardando={guardando}
                 texto={accionTexto}
                 textoGuardando="Guardando..."
                 minAncho="min-w-[110px]"
+                submit
             />
-        </div>
+        </form>
     )
 }

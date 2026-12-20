@@ -8,6 +8,7 @@ import org.springframework.security.core.userdetails.*;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
@@ -17,15 +18,16 @@ public class UserDetailsServiceImpl implements UserDetailsService {
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        Usuario usuario = repo.findByEmail(email)
+        String normalizado = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        Usuario usuario = repo.findByEmail(normalizado)
                 .orElseThrow(() -> new UsernameNotFoundException(
-                        "Usuario no encontrado: " + email
+                        "Usuario no encontrado: " + normalizado
                 ));
 
         return new org.springframework.security.core.userdetails.User(
                 usuario.getEmail(),
                 usuario.getPassword(),
-                usuario.getActivo(),
+                Boolean.TRUE.equals(usuario.getActivo()),
                 true,
                 true,
                 true,

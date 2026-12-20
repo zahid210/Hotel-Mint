@@ -4,24 +4,16 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#f8fafc" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="description" content="Back-office del Hotel Bahía: reservas, habitaciones y reportes." />
+    <meta name="description" content="Back-office del Hotel Bahía: gestión de reservas, habitaciones, limpieza, pedidos, pagos y reportes." />
+    <meta property="og:title" content="Hotel Bahía — Back-office" />
+    <meta property="og:description" content="Sistema de gestión operativa hotelera (PMS / Back-office)." />
+    <meta property="og:type" content="website" />
     <title>Hotel Bahía — Back-office</title>
-    <script>
-      // Aplica el tema antes del primer pintado para evitar destellos.
-      (function () {
-        try {
-          var t = localStorage.getItem('hotel-theme') || 'system';
-          var dark = t === 'dark' ||
-            (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          var root = document.documentElement;
-          if (dark) root.classList.add('dark');
-          root.style.colorScheme = dark ? 'dark' : 'light';
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body>
     <div id="root"></div>

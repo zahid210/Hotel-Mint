@@ -161,7 +161,7 @@ public class HabitacionService {
         if (esLimpieza && !esAdmin) {
             boolean destinoPermitido = (destino == EstadoHabitacion.LIBRE || destino == EstadoHabitacion.MANTENIMIENTO);
             if (actual != EstadoHabitacion.LIMPIEZA || !destinoPermitido) {
-                throw new IllegalArgumentException(
+                throw new org.springframework.security.access.AccessDeniedException(
                         "El personal de limpieza solo puede pasar habitaciones de LIMPIEZA a LIBRE o MANTENIMIENTO."
                 );
             }

@@ -1,4 +1,5 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
+import { formatSoles } from '@/lib/format'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip,
@@ -12,8 +13,7 @@ import {
 import { RefreshButton, ErrorBanner } from '@/components/ui'
 
 // ── Helpers ───────────────────────────────────────────────────
-const S = (n: number) =>
-    `S/ ${n.toLocaleString('es-PE', { minimumFractionDigits: 2 })}`
+const S = formatSoles
 
 const pct = (n: number) => `${Math.round(n)}%`
 
@@ -133,13 +133,27 @@ export function ReportesPage() {
     }, [])
 
     useEffect(() => {
+        if (periodo === 'custom') {
+            setError(null)
+            return
+        }
         void cargar(periodo)
     }, [periodo, cargar])
 
     const handleCustom = () => {
-        if (fechaIni && fechaFin) {
-            void cargar('custom', fechaIni, fechaFin)
+        if (!fechaIni || !fechaFin) return
+        if (fechaIni > fechaFin) {
+            setError('La fecha de inicio no puede ser posterior a la fecha de fin.')
+            return
         }
+        const dias = Math.floor(
+            (new Date(fechaFin).getTime() - new Date(fechaIni).getTime()) / 86400000
+        ) + 1
+        if (dias > 366) {
+            setError('El rango máximo permitido para reportes es de 366 días.')
+            return
+        }
+        void cargar('custom', fechaIni, fechaFin)
     }
 
     // ── Render ────────────────────────────────────────────────

@@ -1,14 +1,19 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
+import { getServerTime } from '@/services/api'
 import { reservaService, NuevaReservaForm as FormData } from '@/services/reservaService'
 import { habitacionService, Habitacion } from '@/services/habitacionService'
 
-// ── Opciones de horas en formato HH:00 ───────────────────────
 // Genera ["00:00", "01:00", ... "23:00"]
 const HORAS = Array.from({ length: 24 }, (_, i) =>
     `${String(i).padStart(2, '0')}:00`
 )
+
+const nuevaClaveIdempotencia = () =>
+    typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 interface Props { onSuccess: () => void }
 
@@ -17,29 +22,46 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     const [cargandoHabs, setCargandoHabs] = useState(true)
     const [enviando,     setEnviando]     = useState(false)
     const [errorGlobal,  setErrorGlobal]  = useState<string | null>(null)
+    const [hoy,          setHoy]          = useState<string>(
+        () => new Date().toISOString().split('T')[0]
+    )
+
+    // Fija una única clave de idempotencia para este intento de envío:
+    // si el usuario reintenta tras un corte de red, evita duplicar la reserva.
+    const idempotencyKeyRef = useRef<string>(nuevaClaveIdempotencia())
 
     const {
-        register, handleSubmit,
+        register, handleSubmit, watch, setValue,
         formState: { errors },
     } = useForm<FormData>({
         defaultValues: {
             numHuespedes:        1,
             tipoDocumento:       'DNI',
-            // Defaults del hotel — el recepcionista puede cambiarlos
             horaEntradaAcordada: '15:00',
             horaSalidaAcordada:  '12:00',
         },
     })
 
-    // ── Carga habitaciones disponibles ───────────────────────
+    const habitacionIdSel = watch('habitacionId')
+    const fechaEntradaSel = watch('fechaEntrada')
+    const numHuespedesSel = watch('numHuespedes')
+
+    // Si el usuario edita cualquier campo del formulario, rota la clave de idempotencia.
+    useEffect(() => {
+        const sub = watch(() => {
+            idempotencyKeyRef.current = nuevaClaveIdempotencia()
+        })
+        return () => sub.unsubscribe()
+    }, [watch])
+
+    // Carga habitaciones disponibles y fecha oficial del servidor
     useEffect(() => {
         let activo = true
-        habitacionService.listarTodas()
-            .then(todas => {
+        Promise.all([habitacionService.listarTodas(), getServerTime()])
+            .then(([todas, tiempo]) => {
                 if (!activo) return
-                setDisponibles(
-                    todas.filter(h => h.estado !== 'MANTENIMIENTO')
-                )
+                setDisponibles(todas.filter(h => h.estado !== 'MANTENIMIENTO'))
+                setHoy(tiempo.fecha)
             })
             .catch(e => {
                 if (!activo || esSesionExpirada(e)) return
@@ -49,7 +71,19 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         return () => { activo = false }
     }, [])
 
-    // Agrupar una sola vez por render
+    const habSeleccionada = useMemo(
+        () => disponibles.find(h => h.id === Number(habitacionIdSel)) ?? null,
+        [disponibles, habitacionIdSel]
+    )
+
+    const maxHuespedes = Math.min(Math.max(habSeleccionada?.capacidad ?? 10, 1), 10)
+
+    useEffect(() => {
+        if (Number(numHuespedesSel) > maxHuespedes) {
+            setValue('numHuespedes', maxHuespedes)
+        }
+    }, [maxHuespedes, numHuespedesSel, setValue])
+
     const { libres, enLimpieza, ocupadas } = useMemo(() => {
         const libresList: Habitacion[] = []
         const limpiezaList: Habitacion[] = []
@@ -62,15 +96,17 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         return { libres: libresList, enLimpieza: limpiezaList, ocupadas: ocupadasList }
     }, [disponibles])
 
-    // ── Submit ────────────────────────────────────────────────
     const onSubmit = async (data: FormData) => {
+        if (data.fechaEntrada && data.fechaEntrada < hoy) {
+            setErrorGlobal('La fecha de entrada no puede ser anterior a hoy.')
+            return
+        }
         if (data.fechaEntrada && data.fechaSalida && data.fechaSalida <= data.fechaEntrada) {
             setErrorGlobal('La fecha de salida debe ser posterior a la fecha de entrada.')
             return
         }
-        const habSel = disponibles.find(h => h.id === Number(data.habitacionId))
-        if (habSel && Number(data.numHuespedes) > habSel.capacidad) {
-            setErrorGlobal(`La habitación ${habSel.numero} admite máximo ${habSel.capacidad} huéspedes.`)
+        if (habSeleccionada && Number(data.numHuespedes) > habSeleccionada.capacidad) {
+            setErrorGlobal(`La habitación ${habSeleccionada.numero} admite máximo ${habSeleccionada.capacidad} huéspedes.`)
             return
         }
 
@@ -81,19 +117,19 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 ...data,
                 habitacionId: Number(data.habitacionId),
                 numHuespedes: Number(data.numHuespedes),
-                // Enviar solo la parte HH:mm — el backend parsea como LocalTime
                 horaEntradaAcordada: data.horaEntradaAcordada || '15:00',
                 horaSalidaAcordada:  data.horaSalidaAcordada  || '12:00',
-            })
+            }, idempotencyKeyRef.current)
+            idempotencyKeyRef.current = nuevaClaveIdempotencia()
             onSuccess()
-        } catch (e: unknown) { // <-- CAMBIA 'any' por 'unknown'
+        } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
             setErrorGlobal(e instanceof Error ? e.message : 'Error desconocido')
         } finally {
             setEnviando(false)
         }
     }
 
-    // ── Estilos reutilizables ─────────────────────────────────
     const campo = 't-input'
     const lbl   = 't-label'
     const err   = 'text-[11px] text-red-500 mt-1.5'
@@ -101,16 +137,17 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 
-            {/* Error global */}
             {errorGlobal && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-xl
-                        text-red-700 text-[12px] flex gap-2">
+                <div
+                    role="alert"
+                    className="p-3 bg-red-50 border border-red-200 rounded-xl
+                        text-red-700 text-[12px] flex gap-2"
+                >
                     <span className="flex-shrink-0">⚠</span>
                     <span>{errorGlobal}</span>
                 </div>
             )}
 
-            {/* ── Habitación ─────────────────────────────────────── */}
             <div>
                 <label htmlFor="habitacionId" className={lbl}>Habitación *</label>
                 <select
@@ -129,7 +166,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                                 <optgroup label="─ Disponibles">
                                     {libres.map(h => (
                                         <option key={h.id} value={h.id}>
-                                            Hab. {h.numero} — {h.tipo} — S/{h.precioNoche}/noche
+                                            Hab. {h.numero} — {h.tipo} (máx. {h.capacidad}) — S/{h.precioNoche}/noche
                                         </option>
                                     ))}
                                 </optgroup>
@@ -139,7 +176,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                                 <optgroup label="─ En limpieza (entrada a partir de mañana)">
                                     {enLimpieza.map(h => (
                                         <option key={h.id} value={h.id}>
-                                            Hab. {h.numero} — {h.tipo} — S/{h.precioNoche}/noche
+                                            Hab. {h.numero} — {h.tipo} (máx. {h.capacidad}) — S/{h.precioNoche}/noche
                                         </option>
                                     ))}
                                 </optgroup>
@@ -149,7 +186,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                                 <optgroup label="─ Ocupadas hoy (para fechas futuras)">
                                     {ocupadas.map(h => (
                                         <option key={h.id} value={h.id}>
-                                            Hab. {h.numero} — {h.tipo} — S/{h.precioNoche}/noche
+                                            Hab. {h.numero} — {h.tipo} (máx. {h.capacidad}) — S/{h.precioNoche}/noche
                                         </option>
                                     ))}
                                 </optgroup>
@@ -162,12 +199,12 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 )}
             </div>
 
-            {/* ── Nombre + Apellido ──────────────────────────────── */}
             <div className="grid grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="nombreHuesped" className={lbl}>Nombre *</label>
                     <input
                         id="nombreHuesped"
+                        maxLength={100}
                         {...register('nombreHuesped', { required: 'Obligatorio' })}
                         className={campo} placeholder="María"
                     />
@@ -179,6 +216,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <label htmlFor="apellidoHuesped" className={lbl}>Apellido *</label>
                     <input
                         id="apellidoHuesped"
+                        maxLength={100}
                         {...register('apellidoHuesped', { required: 'Obligatorio' })}
                         className={campo} placeholder="García"
                     />
@@ -188,7 +226,6 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 </div>
             </div>
 
-            {/* ── Documento ──────────────────────────────────────── */}
             <div className="grid grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="tipoDocumento" className={lbl}>Tipo doc.</label>
@@ -205,6 +242,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <label htmlFor="nroDocumento" className={lbl}>N° Documento *</label>
                     <input
                         id="nroDocumento"
+                        maxLength={30}
                         {...register('nroDocumento', { required: 'Obligatorio' })}
                         className={campo} placeholder="12345678"
                     />
@@ -214,13 +252,13 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 </div>
             </div>
 
-            {/* ── Fecha entrada + hora de entrada ────────────────── */}
             <div className="grid grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="fechaEntrada" className={lbl}>Fecha entrada *</label>
                     <input
                         id="fechaEntrada"
                         type="date"
+                        min={hoy}
                         {...register('fechaEntrada', { required: 'Obligatorio' })}
                         className={campo}
                     />
@@ -240,13 +278,13 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 </div>
             </div>
 
-            {/* ── Fecha salida + hora límite ──────────────────────── */}
             <div className="grid grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="fechaSalida" className={lbl}>Fecha salida *</label>
                     <input
                         id="fechaSalida"
                         type="date"
+                        min={fechaEntradaSel || hoy}
                         {...register('fechaSalida', { required: 'Obligatorio' })}
                         className={campo}
                     />
@@ -266,7 +304,6 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 </div>
             </div>
 
-            {/* ── Aviso de política de medianoche ────────────────── */}
             <div className="flex items-start gap-2 p-3 bg-amber-50/70 border
                       border-amber-200/70 rounded-xl">
                 <span className="text-amber-500 flex-shrink-0 mt-0.5 text-xs">⚠</span>
@@ -277,21 +314,22 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 </p>
             </div>
 
-            {/* ── N° huéspedes ───────────────────────────────────── */}
             <div className="w-1/2">
-                <label htmlFor="numHuespedes" className={lbl}>N° huéspedes</label>
+                <label htmlFor="numHuespedes" className={lbl}>
+                    N° huéspedes{habSeleccionada ? ` (máx. ${habSeleccionada.capacidad})` : ''}
+                </label>
                 <select id="numHuespedes" {...register('numHuespedes')} className={campo}>
-                    {[1, 2, 3, 4, 5, 6].map(n => (
+                    {Array.from({ length: maxHuespedes }, (_, idx) => idx + 1).map(n => (
                         <option key={n} value={n}>{n}</option>
                     ))}
                 </select>
             </div>
 
-            {/* ── Notas ──────────────────────────────────────────── */}
             <div>
                 <label htmlFor="notas" className={lbl}>Notas</label>
                 <textarea
                     id="notas"
+                    maxLength={255}
                     {...register('notas')}
                     rows={2}
                     className={campo}
@@ -299,7 +337,6 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 />
             </div>
 
-            {/* ── Submit ─────────────────────────────────────────── */}
             <button
                 type="submit"
                 disabled={enviando}

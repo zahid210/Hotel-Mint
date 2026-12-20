@@ -31,8 +31,12 @@ export interface PagoForm {
 }
 
 export const pagoService = {
-    registrarPago: (reservaId: string, form: PagoForm) =>
-        api.post<Pago>(`/reservas/${reservaId}/pagos`, form).then(r => r.data),
+    registrarPago: (reservaId: string, form: PagoForm, idempotencyKey?: string) => {
+        const key = idempotencyKey ?? (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : undefined)
+        return api.post<Pago>(`/reservas/${reservaId}/pagos`, form, {
+            headers: key ? { 'Idempotency-Key': key } : undefined,
+        }).then(r => r.data)
+    },
 
     listarPorReserva: (reservaId: string) =>
         api.get<Pago[]>(`/reservas/${reservaId}/pagos`).then(r => r.data),

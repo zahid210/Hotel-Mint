@@ -28,6 +28,10 @@ public interface SesionUsuarioRepository extends JpaRepository<SesionUsuario, UU
     Optional<SesionUsuario> findWithLockById(@Param("id") UUID id);
 
     @Modifying
+    @Query("update SesionUsuario s set s.revokedAt = :ahora where s.usuario.id = :usuarioId and s.revokedAt is null")
+    int revocarTodasPorUsuario(@Param("usuarioId") UUID usuarioId, @Param("ahora") LocalDateTime ahora);
+
+    @Modifying
     @Query("delete from SesionUsuario s where s.expiresAt < :ahora or (s.revokedAt is not null and s.revokedAt < :limite)")
     int limpiarExpiradas(@Param("ahora") LocalDateTime ahora, @Param("limite") LocalDateTime limite);
 }

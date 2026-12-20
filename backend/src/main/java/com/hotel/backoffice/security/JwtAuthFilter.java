@@ -1,12 +1,15 @@
 package com.hotel.backoffice.security;
 
 import com.hotel.backoffice.entity.SesionUsuario;
+import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.repository.SesionUsuarioRepository;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
@@ -16,13 +19,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Component
 @RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtTokenProvider         tokenProvider;
-    private final UserDetailsServiceImpl   userDetailsService;
     private final AuthCookieService        cookieService;
     private final SesionUsuarioRepository  sesionRepo;
     private final Clock                    clock;
@@ -47,33 +50,41 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         && sesion.getUsuario().getEmail().equalsIgnoreCase(data.email());
 
                 if (!sesionValida) {
-                    // En los endpoints de autenticación se permite continuar:
-                    // una cookie de acceso obsoleta no debe impedir un nuevo
-                    // login/refresh/logout. En el resto, se corta con 401.
                     if (!esEndpointAutenticacion(request)) {
                         responderNoAutorizado(response, "Sesión revocada o expirada.");
                         return;
                     }
                     SecurityContextHolder.clearContext();
                 } else {
-                    try {
-                        UserDetails userDetails = userDetailsService.loadUserByUsername(data.email());
+                    Usuario usuario = sesion.getUsuario();
+                    boolean activo = Boolean.TRUE.equals(usuario.getActivo());
 
-                        // No autenticar cuentas desactivadas: aunque el token siga válido,
-                        // un usuario desactivado pierde el acceso de inmediato.
-                        if (!userDetails.isEnabled()) {
+                    // No autenticar cuentas desactivadas, pero permitir /auth/logout y
+                    // /auth/login para que el cliente pueda limpiar cookies obsoletas.
+                    if (!activo) {
+                        if (!esEndpointAutenticacion(request)) {
                             responderNoAutorizado(response, "La cuenta está desactivada.");
                             return;
                         }
+                        SecurityContextHolder.clearContext();
+                    } else {
+                        // Reutiliza el Usuario ya cargado por findWithUsuarioById,
+                        // evitando una segunda consulta SQL en cada petición.
+                        UserDetails userDetails = new User(
+                                usuario.getEmail(),
+                                usuario.getPassword(),
+                                true,
+                                true,
+                                true,
+                                true,
+                                List.of(new SimpleGrantedAuthority("ROLE_" + usuario.getRol().name()))
+                        );
 
                         var auth = new UsernamePasswordAuthenticationToken(
                                 userDetails, null, userDetails.getAuthorities()
                         );
                         auth.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         SecurityContextHolder.getContext().setAuthentication(auth);
-                    } catch (org.springframework.security.core.AuthenticationException ex) {
-                        responderNoAutorizado(response, "Usuario no encontrado o sesión inválida.");
-                        return;
                     }
                 }
             }

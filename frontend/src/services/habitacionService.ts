@@ -36,5 +36,5 @@ export const habitacionService = {
     listarTodas: () => api.get<Habitacion[]>('/habitaciones').then(r => r.data),
     listarOperacion: () => api.get<HabitacionOperacion[]>('/habitaciones/operacion').then(r => r.data),
     cambiarEstado: (id: number, estado: EstadoHabitacion | string) =>
-        api.patch<Habitacion>(`/habitaciones/${id}/estado?estado=${estado}`).then(r => r.data),
+        api.patch<Habitacion>(`/habitaciones/${id}/estado`, undefined, { params: { estado } }).then(r => r.data),
 }

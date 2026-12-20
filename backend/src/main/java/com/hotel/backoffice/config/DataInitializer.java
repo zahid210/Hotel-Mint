@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -33,11 +34,11 @@ public class DataInitializer implements CommandLineRunner {
     private final HabitacionRepository habitRepo;
     private final UsuarioRepository    usuarioRepo;
     private final MenuItemRepository   menuRepo;
-    private final PedidoItemRepository pedidoItemRepo;
     private final HuespedRepository    huespedRepo;
     private final ReservaRepository    reservaRepo;
     private final PedidoRepository     pedidoRepo;
     private final PasswordEncoder      encoder;
+    private final Clock                clock;
 
     @Value("${app.admin.email:zahidmatos@hotel.com}")   private String adminEmail;
     @Value("${app.admin.nombre:Zahid Matos}")           private String adminNombre;
@@ -149,8 +150,8 @@ public class DataInitializer implements CommandLineRunner {
                         "APP_ADMIN_PASSWORD no cumple la política: " + e.getMessage(), e);
             }
             usuarioRepo.save(Usuario.builder()
-                    .nombre(adminNombre)
-                    .email(adminEmail)
+                    .nombre(adminNombre.trim())
+                    .email(adminEmail.trim().toLowerCase(Locale.ROOT))
                     .password(encoder.encode(adminPassword))
                     .rol(Rol.ADMIN)
                     .activo(true)
@@ -206,11 +207,8 @@ public class DataInitializer implements CommandLineRunner {
         Usuario recepcionista = usuarios.stream()
                 .filter(u -> u.getRol() == Rol.RECEPCIONISTA)
                 .findFirst().orElse(usuarios.getFirst());
-        Usuario admin = usuarios.stream()
-                .filter(u -> u.getRol() == Rol.ADMIN)
-                .findFirst().orElse(recepcionista);
 
-        LocalDate hoy = LocalDate.now();
+        LocalDate hoy = LocalDate.now(clock);
         LocalTime HORA_IN = LocalTime.of(15, 0);
         LocalTime HORA_OUT = LocalTime.of(12, 0);
 
@@ -227,7 +225,7 @@ public class DataInitializer implements CommandLineRunner {
                    String notas, BigDecimal consumo) {}
         List<Rev> revs = List.of(
                 // ── Check-outs de este mes (habitaciones ya libres) ──
-                new Rev("103", "42812345", hoy.minusDays(6), hoy.minusDays(3),  EstadoReserva.CHECKOUT, (short) 2, 0, "Familiy a la playa", BigDecimal.ZERO),
+                new Rev("103", "42812345", hoy.minusDays(6), hoy.minusDays(3),  EstadoReserva.CHECKOUT, (short) 2, 0, "Familia a la playa", BigDecimal.ZERO),
                 new Rev("105", "45671234", hoy.minusDays(9), hoy.minusDays(7),  EstadoReserva.CHECKOUT, (short) 4, 0, "", new BigDecimal("19.00")),
                 new Rev("109", "98765432", hoy.minusDays(15), hoy.minusDays(12), EstadoReserva.CHECKOUT, (short) 5, 0, "", new BigDecimal("12.00")),
                 new Rev("110", "46987654", hoy.minusDays(22), hoy.minusDays(20), EstadoReserva.CHECKOUT, (short) 2, 0, "", BigDecimal.ZERO),
@@ -305,6 +303,7 @@ public class DataInitializer implements CommandLineRunner {
                     .fechaSalida(r.out())
                     .horaEntradaAcordada(HORA_IN)
                     .horaSalidaAcordada(HORA_OUT)
+                    .precioNocheAcordado(hab.getPrecioNoche())
                     .numHuespedes(r.n())
                     .estado(r.estado())
                     .notas(r.notas().isBlank() ? null : r.notas())

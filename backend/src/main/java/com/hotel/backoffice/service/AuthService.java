@@ -35,13 +35,15 @@ public class AuthService {
     private final JwtTokenProvider         tokenProvider;
     private final AuthenticationManager    authManager;
     private final LoginRateLimiter         rateLimiter;
+    private final AuditoriaService         auditoriaService;
     private final Clock                    clock;
 
     public record LoginResult(AuthResponseDTO usuario, String accessToken, String refreshToken) {}
 
     // ── LOGIN ────────────────────────────────────────────────
     public LoginResult login(LoginRequestDTO dto, String ip, String userAgent) {
-        if (rateLimiter.bloqueado(dto.email(), ip)) {
+        String email = normalizarEmail(dto.email());
+        if (rateLimiter.bloqueado(email, ip)) {
             throw new ThrottledException(
                     "Demasiados intentos fallidos. Intente nuevamente en 15 minutos."
             );
@@ -50,17 +52,17 @@ public class AuthService {
         try {
             // 1. Validar credenciales con Spring Security
             authManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(dto.email(), dto.password())
+                    new UsernamePasswordAuthenticationToken(email, dto.password())
             );
         } catch (AuthenticationException e) {
-            rateLimiter.registrarFallo(dto.email(), ip);
+            rateLimiter.registrarFallo(email, ip);
             throw new BadCredentialsException("Email o contraseña incorrectos.");
         }
 
-        rateLimiter.limpiar(dto.email(), ip);
+        rateLimiter.limpiar(email);
 
         // 2. Cargar usuario para armar la respuesta
-        Usuario usuario = repo.findByEmail(dto.email())
+        Usuario usuario = repo.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
         // 3. Crear sesión server-side y emitir access + refresh (rotatorio)
@@ -72,14 +74,15 @@ public class AuthService {
                 .createdAt(ahora)
                 .expiresAt(ahora.plusNanos(tokenProvider.getRefreshExpirationMs() * 1_000_000))
                 .lastUsedAt(ahora)
-                .ip(ip)
+                .ip(recortar(ip, 45))
                 .userAgent(recortar(userAgent, 255))
                 .build());
 
         return emitirTokens(usuario, sesion, refreshJti);
     }
 
-    // ── REFRESH (rotación de token) ───────────────────────────
+    // ── REFRESH (rotación de token con detección de reuso) ───
+    @Transactional(noRollbackFor = BadCredentialsException.class)
     public LoginResult refresh(String refreshToken, String ip, String userAgent) {
         JwtTokenProvider.RefreshTokenData data =
                 tokenProvider.validarRefreshToken(refreshToken);
@@ -92,8 +95,18 @@ public class AuthService {
 
         LocalDateTime ahora = LocalDateTime.now(clock);
         if (!sesion.estaActiva(ahora)
-                || !Objects.equals(sesion.getRefreshJti(), data.jti())
                 || !sesion.getUsuario().getEmail().equalsIgnoreCase(data.email())) {
+            throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
+        }
+
+        // Detección de robo/reuso (RFC 9700): si se reutiliza un refresh token ya rotado,
+        // se revoca inmediatamente toda la sesión.
+        if (!Objects.equals(sesion.getRefreshJti(), data.jti())) {
+            sesion.setRevokedAt(ahora);
+            sesionRepo.save(sesion);
+            auditoriaService.registrar("REUSO_REFRESH_TOKEN", "SesionUsuario", sesion.getId(),
+                    "Reutilización detectada de refresh token para " + sesion.getUsuario().getEmail()
+                            + "; sesión revocada.");
             throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
         }
 
@@ -109,7 +122,7 @@ public class AuthService {
         sesion.setRefreshJti(nuevoJti);
         sesion.setExpiresAt(ahora.plusNanos(tokenProvider.getRefreshExpirationMs() * 1_000_000));
         sesion.setLastUsedAt(ahora);
-        sesion.setIp(ip);
+        sesion.setIp(recortar(ip, 45));
         sesion.setUserAgent(recortar(userAgent, 255));
         sesionRepo.save(sesion);
 
@@ -140,7 +153,8 @@ public class AuthService {
 
     // ── REGISTER (solo ADMIN) ─────────────────────────────────
     public AuthResponseDTO register(RegisterRequestDTO dto) {
-        if (repo.findByEmail(dto.email()).isPresent()) {
+        String email = normalizarEmail(dto.email());
+        if (repo.findByEmail(email).isPresent()) {
             throw new IllegalArgumentException("El email ya está registrado.");
         }
         PasswordPolicy.validar(dto.password());
@@ -150,7 +164,7 @@ public class AuthService {
             rol = Rol.RECEPCIONISTA;
         } else {
             try {
-                rol = Rol.valueOf(dto.rol().toUpperCase(Locale.ROOT));
+                rol = Rol.valueOf(dto.rol().trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 throw new IllegalArgumentException(
                         "Rol inválido: debe ser ADMIN, RECEPCIONISTA o LIMPIEZA."
@@ -158,14 +172,16 @@ public class AuthService {
             }
         }
 
-        Usuario nuevo = Usuario.builder()
-                .nombre(dto.nombre())
-                .email(dto.email())
+        Usuario nuevo = repo.save(Usuario.builder()
+                .nombre(dto.nombre().trim())
+                .email(email)
                 .password(encoder.encode(dto.password()))
                 .rol(rol)
                 .activo(true)
-                .build();
-        repo.save(nuevo);
+                .build());
+
+        auditoriaService.registrar("CREAR_USUARIO", "Usuario", nuevo.getId(),
+                "Usuario " + nuevo.getEmail() + " registrado con rol " + nuevo.getRol());
 
         return new AuthResponseDTO(nuevo.getEmail(), nuevo.getNombre(), nuevo.getRol().name());
     }
@@ -180,6 +196,10 @@ public class AuthService {
                 access,
                 refresh
         );
+    }
+
+    private static String normalizarEmail(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String recortar(String valor, int max) {

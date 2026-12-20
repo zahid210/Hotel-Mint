@@ -19,6 +19,7 @@ public class MenuService {
 
     private final MenuItemRepository    menuRepo;
     private final PedidoItemRepository  pedidoItemRepo;
+    private final AuditoriaService      auditoriaService;
 
     // ── Listar ───────────────────────────────────────────────
     @Transactional(readOnly = true)
@@ -32,14 +33,17 @@ public class MenuService {
     // ── Crear ────────────────────────────────────────────────
     public MenuItemResponseDTO crear(MenuItemRequestDTO dto) {
         validar(dto);
-        MenuItem item = MenuItem.builder()
+        MenuItem item = menuRepo.save(MenuItem.builder()
                 .nombre(dto.nombre().trim())
-                .descripcion(dto.descripcion() != null ? dto.descripcion().trim() : null)
+                .descripcion(dto.descripcion() != null && !dto.descripcion().isBlank()
+                        ? dto.descripcion().trim() : null)
                 .categoria(dto.categoria().trim())
                 .precio(dto.precio())
                 .disponible(dto.disponible() != null ? dto.disponible() : true)
-                .build();
-        return MenuItemResponseDTO.from(menuRepo.save(item));
+                .build());
+        auditoriaService.registrar("CREAR_MENU_ITEM", "MenuItem", item.getId(),
+                "Producto '" + item.getNombre() + "' agregado (S/ " + item.getPrecio() + ")");
+        return MenuItemResponseDTO.from(item);
     }
 
     // ── Actualizar ───────────────────────────────────────────
@@ -49,13 +53,18 @@ public class MenuService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Plato no encontrado en el menú: " + id));
         item.setNombre(dto.nombre().trim());
-        item.setDescripcion(dto.descripcion() != null ? dto.descripcion().trim() : null);
+        item.setDescripcion(dto.descripcion() != null && !dto.descripcion().isBlank()
+                ? dto.descripcion().trim() : null);
         item.setCategoria(dto.categoria().trim());
         item.setPrecio(dto.precio());
         if (dto.disponible() != null) {
             item.setDisponible(dto.disponible());
         }
-        return MenuItemResponseDTO.from(menuRepo.save(item));
+        MenuItem guardado = menuRepo.save(item);
+        auditoriaService.registrar("ACTUALIZAR_MENU_ITEM", "MenuItem", guardado.getId(),
+                "Producto '" + guardado.getNombre() + "' actualizado (S/ " + guardado.getPrecio()
+                        + ", disponible=" + guardado.getDisponible() + ")");
+        return MenuItemResponseDTO.from(guardado);
     }
 
     // ── Eliminar ─────────────────────────────────────────────
@@ -69,8 +78,12 @@ public class MenuService {
         if (pedidoItemRepo.existsByMenuItemId(id)) {
             item.setDisponible(false);
             menuRepo.save(item);
+            auditoriaService.registrar("DESACTIVAR_MENU_ITEM", "MenuItem", item.getId(),
+                    "Producto '" + item.getNombre() + "' desactivado por tener pedidos históricos");
         } else {
             menuRepo.delete(item);
+            auditoriaService.registrar("ELIMINAR_MENU_ITEM", "MenuItem", id,
+                    "Producto '" + item.getNombre() + "' eliminado del catálogo");
         }
     }
 

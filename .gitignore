@@ -8,6 +8,9 @@ Thumbs.db
 *.iml
 *.swp
 
+# === Documentación / Reportes Markdown (no subir .md) ===
+*.md
+
 # === Backend ===
 backend/target/
 backend/*.class
@@ -15,12 +18,13 @@ backend/*.jar
 backend/*.war
 backend/.env
 backend/.env.local
-backend/application-local.yml
+backend/src/main/resources/application-local.yml
 
 # === Frontend ===
 frontend/node_modules/
 frontend/dist/
 frontend/.env.local
+frontend/.env.development
 frontend/.env.development.local
 frontend/.env.test.local
 
@@ -29,11 +33,10 @@ pgdata/
 dbdata/
 .env
 
-# === Certificados, Backups, Scripts y Auditoría ===
+# === Certificados, Backups y Scripts locales ===
 certs/
 backups/
 scripts/
-AUDITORIA.md
 
 # === Herramientas IA / Agentes ===
 .claude/

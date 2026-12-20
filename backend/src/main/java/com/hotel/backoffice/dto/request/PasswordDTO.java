@@ -4,6 +4,6 @@ import jakarta.validation.constraints.*;
 
 public record PasswordDTO(
         @NotBlank(message = "La contraseña es obligatoria")
-        @Size(min = 12, message = "La contraseña debe tener mínimo 12 caracteres")
+        @Size(min = 12, max = 72, message = "La contraseña debe tener entre 12 y 72 caracteres")
         String password
 ) {}

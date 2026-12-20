@@ -7,8 +7,13 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -21,6 +26,33 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse("NO_ENCONTRADO", ex.getMessage()));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNoResourceFound(NoResourceFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse("RUTA_NO_ENCONTRADA", "El recurso solicitado no existe."));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotAllowed(HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+                .body(new ErrorResponse("METODO_NO_PERMITIDO",
+                        "El método HTTP '" + ex.getMethod() + "' no está permitido para esta ruta."));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException ex) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(new ErrorResponse("MEDIA_TYPE_NO_SOPORTADO",
+                        "Tipo de contenido no soportado. Use application/json."));
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException ex) {
+        return ResponseEntity.badRequest()
+                .body(new ErrorResponse("CABECERA_FALTANTE",
+                        "Falta la cabecera requerida '" + ex.getHeaderName() + "'."));
     }
 
     @ExceptionHandler(HabitacionNoDisponibleException.class)
@@ -37,8 +69,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccesoDenegado(AccessDeniedException ex) {
+        String mensaje = (ex.getMessage() != null && !ex.getMessage().isBlank()
+                && !"Access Denied".equals(ex.getMessage()))
+                ? ex.getMessage()
+                : "No tiene permisos para esta acción.";
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(new ErrorResponse("SIN_PERMISOS", "No tiene permisos para esta acción."));
+                .body(new ErrorResponse("SIN_PERMISOS", mensaje));
     }
 
     @ExceptionHandler(BadCredentialsException.class)

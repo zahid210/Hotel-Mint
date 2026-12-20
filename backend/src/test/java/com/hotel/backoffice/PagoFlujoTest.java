@@ -8,7 +8,6 @@ import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
 import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Huesped;
 import com.hotel.backoffice.entity.Huesped.TipoDocumento;
-import com.hotel.backoffice.entity.Pago.EstadoPago;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.entity.Usuario;

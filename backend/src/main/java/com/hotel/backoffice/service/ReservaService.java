@@ -9,6 +9,10 @@ import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.*;
 import com.hotel.backoffice.repository.*;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -18,9 +22,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -52,12 +54,11 @@ public class ReservaService {
     }
 
     @Transactional(readOnly = true)
-    public org.springframework.data.domain.Page<ReservaResponseDTO> listarPaginado(
+    public Page<ReservaResponseDTO> listarPaginado(
             String estado, List<String> estados, String q, int page, int size) {
         int boundedSize = Math.min(Math.max(size, 1), 100);
-        org.springframework.data.domain.Pageable pageable =
-                org.springframework.data.domain.PageRequest.of(Math.max(page, 0), boundedSize,
-                        org.springframework.data.domain.Sort.by("fechaEntrada").descending());
+        Pageable pageable = PageRequest.of(
+                Math.max(page, 0), boundedSize, Sort.by("fechaEntrada").descending());
 
         List<EstadoReserva> filtro = parsearEstados(estado, estados);
         String texto = normalizarBusqueda(q);
@@ -78,7 +79,7 @@ public class ReservaService {
     }
 
     private static List<EstadoReserva> parsearEstados(String estado, List<String> estados) {
-        java.util.LinkedHashSet<EstadoReserva> set = new java.util.LinkedHashSet<>();
+        LinkedHashSet<EstadoReserva> set = new LinkedHashSet<>();
         if (estado != null && !estado.isBlank()) {
             for (String valor : estado.split(",")) {
                 set.add(parseEstadoReserva(valor));
@@ -101,30 +102,27 @@ public class ReservaService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(
                     "Estado inválido: '" + valor + "'. Valores permitidos: "
-                            + java.util.Arrays.toString(EstadoReserva.values())
+                            + Arrays.toString(EstadoReserva.values())
             );
         }
     }
 
     private static String normalizarBusqueda(String q) {
-        return q == null || q.isBlank() ? "" : "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+        if (q == null || q.isBlank()) return "";
+        String escapado = q.trim().toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
+        return "%" + escapado + "%";
     }
 
-    // Filtrar por estado desde el controller
     @Transactional(readOnly = true)
     public List<ReservaResponseDTO> listarPorEstado(String estado) {
-        try {
-            EstadoReserva estadoEnum = EstadoReserva.valueOf(estado.toUpperCase(Locale.ROOT));
-            return reservaRepo.findByEstadoOrderByFechaEntradaDesc(estadoEnum)
-                    .stream()
-                    .map(ReservaResponseDTO::from)
-                    .toList();
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(
-                    "Estado inválido: '" + estado + "'. Valores permitidos: "
-                            + java.util.Arrays.toString(EstadoReserva.values())
-            );
-        }
+        EstadoReserva estadoEnum = parseEstadoReserva(estado);
+        return reservaRepo.findByEstadoOrderByFechaEntradaDesc(estadoEnum)
+                .stream()
+                .map(ReservaResponseDTO::from)
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -135,16 +133,21 @@ public class ReservaService {
     }
 
     public ReservaResponseDTO crearReserva(ReservaRequestDTO dto) {
+        LocalDate hoy = LocalDate.now(clock);
 
-        // 1. Validar fechas
+        // 1. Validar fechas (no en el pasado y salida posterior a entrada)
+        if (dto.fechaEntrada().isBefore(hoy)) {
+            throw new IllegalArgumentException(
+                    "La fecha de entrada no puede ser anterior a hoy (" + hoy + ")."
+            );
+        }
         if (!dto.fechaSalida().isAfter(dto.fechaEntrada())) {
             throw new IllegalArgumentException(
                     "La fecha de salida debe ser posterior a la entrada."
             );
         }
 
-        // 2. Obtener habitación (con lock pesimista para evitar que dos
-        //    reservas solapadas se creen a la vez sobre la misma habitación)
+        // 2. Obtener habitación (con lock pesimista para serializar concurrencia)
         Habitacion hab = habitacionRepo.findWithLockById(dto.habitacionId())
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Habitación no encontrada")
@@ -159,16 +162,13 @@ public class ReservaService {
         }
 
         // 3. Validar estado de habitación
-        //    Nota: una habitación OCUPADA (con huésped hoy) sí puede reservarse
-        //    para fechas futuras sin solapamiento; eso lo decide `findConflictos`
-        //    por rango de fechas abajo, no el estado físico.
         if (hab.getEstado() == EstadoHabitacion.MANTENIMIENTO) {
             throw new HabitacionNoDisponibleException(
                     "La habitación está en mantenimiento y no puede reservarse."
             );
         }
         if (hab.getEstado() == EstadoHabitacion.LIMPIEZA
-                && !dto.fechaEntrada().isAfter(LocalDate.now(clock))) {
+                && !dto.fechaEntrada().isAfter(hoy)) {
             throw new HabitacionNoDisponibleException(
                     "La habitación está en limpieza. " +
                             "La fecha de entrada debe ser a partir de mañana."
@@ -185,37 +185,53 @@ public class ReservaService {
             );
         }
 
-        // 5. Obtener o crear huésped
-        Huesped huesped = huespedRepo.findByNroDocumento(dto.nroDocumento())
+        // 5. Obtener o crear huésped validando consistencia del documento
+        String nroDoc = dto.nroDocumento().trim();
+        String nombreHuesped = dto.nombreHuesped().trim();
+        String apellidoHuesped = dto.apellidoHuesped().trim();
+        TipoDocumento tipoDoc = TipoDocumento.valueOf(dto.tipoDocumento().trim().toUpperCase(Locale.ROOT));
+
+        Huesped huesped = huespedRepo.findByNroDocumento(nroDoc)
+                .map(existente -> {
+                    if (existente.getTipoDocumento() != tipoDoc) {
+                        throw new IllegalArgumentException(
+                                "El documento '" + nroDoc + "' ya está registrado con tipo "
+                                        + existente.getTipoDocumento() + " ("
+                                        + existente.getNombre() + " " + existente.getApellido() + ")."
+                        );
+                    }
+                    return existente;
+                })
                 .orElseGet(() -> huespedRepo.save(
                         Huesped.builder()
-                                .nombre(dto.nombreHuesped())
-                                .apellido(dto.apellidoHuesped())
-                                .tipoDocumento(TipoDocumento.valueOf(dto.tipoDocumento()))
-                                .nroDocumento(dto.nroDocumento())
+                                .nombre(nombreHuesped)
+                                .apellido(apellidoHuesped)
+                                .tipoDocumento(tipoDoc)
+                                .nroDocumento(nroDoc)
                                 .build()
                 ));
 
         // 6. Usuario autenticado que registra la reserva
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String email = (auth != null ? auth.getName() : null);
-        Usuario usuario = (email != null)
-                ? usuarioRepo.findByEmail(email).orElseThrow(() ->
-                        new ResourceNotFoundException("Usuario no encontrado: " + email))
-                : null;
+        if (email == null || "anonymousUser".equals(email)) {
+            throw new IllegalStateException("No se encontró un usuario autenticado para registrar la reserva.");
+        }
+        Usuario usuario = usuarioRepo.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado: " + email));
 
         // 7. Resolver horas acordadas
-        // Si el recepcionista las especifica → se usan las del formulario
-        // Si no las especifica (null)        → defaults del hotel
         LocalTime horaEntrada = (dto.horaEntradaAcordada() != null)
                 ? dto.horaEntradaAcordada()
-                : LocalTime.of(15, 0);          // default: 15:00
+                : LocalTime.of(15, 0);
 
         LocalTime horaSalida = (dto.horaSalidaAcordada() != null)
                 ? dto.horaSalidaAcordada()
-                : LocalTime.of(12, 0);          // default: 12:00
+                : LocalTime.of(12, 0);
 
-        // 8. Crear y persistir reserva
+        String notas = dto.notas() != null && !dto.notas().isBlank() ? dto.notas().trim() : null;
+
+        // 8. Crear y persistir reserva congelando el precio por noche actual
         Reserva reserva = Reserva.builder()
                 .habitacion(hab)
                 .huesped(huesped)
@@ -224,9 +240,10 @@ public class ReservaService {
                 .fechaSalida(dto.fechaSalida())
                 .horaEntradaAcordada(horaEntrada)
                 .horaSalidaAcordada(horaSalida)
+                .precioNocheAcordado(hab.getPrecioNoche())
                 .numHuespedes(dto.numHuespedes())
                 .estado(EstadoReserva.CONFIRMADA)
-                .notas(dto.notas())
+                .notas(notas)
                 .build();
 
         Reserva guardada = reservaRepo.save(reserva);
@@ -243,14 +260,12 @@ public class ReservaService {
                         "Reserva no encontrada o no está CONFIRMADA"
                 ));
 
-        // El check-in solo corresponde el día de llegada o después.
         if (reserva.getFechaEntrada().isAfter(LocalDate.now(clock))) {
             throw new IllegalArgumentException(
                     "No se puede registrar la entrada antes de la fecha de llegada del huésped."
             );
         }
 
-        // Evitar doble ocupación física de la habitación o entrada en habitación no preparada.
         EstadoHabitacion estadoHab = reserva.getHabitacion().getEstado();
         if (estadoHab == EstadoHabitacion.OCUPADA) {
             throw new IllegalArgumentException(
@@ -268,10 +283,7 @@ public class ReservaService {
             );
         }
 
-        // NIVEL 1: timestamp exacto del check-in
         reserva.setCheckinReal(LocalDateTime.now(clock));
-
-        // Transición de estados
         reserva.setEstado(EstadoReserva.CHECKIN);
         reserva.getHabitacion().setEstado(EstadoHabitacion.OCUPADA);
 
@@ -288,7 +300,6 @@ public class ReservaService {
                         "Reserva no encontrada o no está en CHECKIN"
                 ));
 
-        // P1-05: Validar que no existan pedidos PENDIENTE antes de cerrar la cuenta
         if (pedidoRepo.existsByReservaIdAndEstado(id, Pedido.EstadoPedido.PENDIENTE)) {
             throw new IllegalStateException(
                     "No se puede realizar el check-out: existen pedidos pendientes asociados a la habitación. Entréguelos o cancélelos antes de proceder."
@@ -296,12 +307,7 @@ public class ReservaService {
         }
 
         LocalDateTime ahora = LocalDateTime.now(clock);
-
-        // NIVEL 1 + NIVEL 2: timestamp real + cálculo de horas extra
-        // El método interno compara ahora vs horaSalidaAcordada
         reserva.calcularCargoLateCheckout(ahora);
-
-        // Transición de estados
         reserva.setEstado(EstadoReserva.CHECKOUT);
         reserva.getHabitacion().setEstado(EstadoHabitacion.LIMPIEZA);
 
@@ -322,6 +328,11 @@ public class ReservaService {
             );
         }
         if (reserva.getEstado() == EstadoReserva.CHECKIN) {
+            if (pedidoRepo.existsByReservaIdAndEstado(id, Pedido.EstadoPedido.PENDIENTE)) {
+                throw new IllegalStateException(
+                        "No se puede cancelar la estancia: existen pedidos pendientes en la habitación. Entréguelos o cancélelos primero."
+                );
+            }
             reserva.getHabitacion().setEstado(EstadoHabitacion.LIMPIEZA);
         }
         reserva.setEstado(EstadoReserva.CANCELADA);

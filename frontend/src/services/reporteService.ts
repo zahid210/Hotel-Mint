@@ -50,9 +50,7 @@ export interface ReporteCompleto {
 // ── Servicio ──────────────────────────────────────────────────
 export const reporteService = {
     porRango: (inicio: string, fin: string) =>
-        api.get<ReporteCompleto>(
-            `/reportes?inicio=${inicio}&fin=${fin}`
-        ).then(r => r.data),
+        api.get<ReporteCompleto>('/reportes', { params: { inicio, fin } }).then(r => r.data),
 
     hoy:    () => api.get<ReporteCompleto>('/reportes/hoy').then(r => r.data),
     semana: () => api.get<ReporteCompleto>('/reportes/semana').then(r => r.data),

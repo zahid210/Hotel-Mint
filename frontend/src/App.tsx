@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react'
 import { useAuthStore } from '@/store/useAuthStore'
 import { authService } from '@/services/authService'
-import { useThemeStore, aplicarTema } from '@/store/useThemeStore'
+import { useThemeStore, aplicarTema, esOscuro } from '@/store/useThemeStore'
 import { PrivateRoute } from '@/components/PrivateRoute'
 import { Modal } from '@/components/Modal'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
@@ -23,8 +23,20 @@ const MenuPage = lazy(() =>
 const UsuariosPage = lazy(() =>
     import('@/features/usuarios/UsuariosPage').then(m => ({ default: m.UsuariosPage }))
 )
+const AuditoriasPage = lazy(() =>
+    import('@/features/auditorias/AuditoriasPage').then(m => ({ default: m.AuditoriasPage }))
+)
 
-type Pagina = 'dashboard' | 'reservas' | 'limpieza' | 'pedidos' | 'menu' | 'reportes' | 'usuarios'
+type Pagina =
+    | 'dashboard'
+    | 'reservas'
+    | 'limpieza'
+    | 'pedidos'
+    | 'menu'
+    | 'reportes'
+    | 'usuarios'
+    | 'auditorias'
+
 type Rol = 'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
 
 interface NavItem {
@@ -35,30 +47,40 @@ interface NavItem {
 }
 
 const TITULOS: Record<Pagina, string> = {
-    dashboard: 'Estado de habitaciones',
-    reservas:  'Reservas',
-    limpieza:  'Control de limpieza',
-    pedidos:   'Pedidos y consumo',
-    menu:      'Tienda del hotel',
-    reportes:  'Reportes',
-    usuarios:  'Usuarios',
+    dashboard:  'Estado de habitaciones',
+    reservas:   'Reservas',
+    limpieza:   'Control de limpieza',
+    pedidos:    'Pedidos y consumo',
+    menu:       'Tienda del hotel',
+    reportes:   'Reportes',
+    usuarios:   'Usuarios',
+    auditorias: 'Auditoría',
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard', icon: '▦', label: 'Dashboard', roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'reservas',  icon: '☰', label: 'Reservas',  roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'limpieza',  icon: '✧', label: 'Limpieza',  roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
-  { id: 'pedidos',   icon: '≡', label: 'Pedidos',   roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'menu',      icon: '✦', label: 'Tienda',    roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'reportes',  icon: '◎', label: 'Reportes',  roles: ['ADMIN'] },
-  { id: 'usuarios',  icon: '▼', label: 'Usuarios',  roles: ['ADMIN'] },
+  { id: 'dashboard',  icon: '▦', label: 'Dashboard', roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'reservas',   icon: '☰', label: 'Reservas',  roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'limpieza',   icon: '✧', label: 'Limpieza',  roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
+  { id: 'pedidos',    icon: '≡', label: 'Pedidos',   roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'menu',       icon: '✦', label: 'Tienda',    roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'reportes',   icon: '◎', label: 'Reportes',  roles: ['ADMIN'] },
+  { id: 'usuarios',   icon: '▼', label: 'Usuarios',  roles: ['ADMIN'] },
+  { id: 'auditorias', icon: '◈', label: 'Auditoría', roles: ['ADMIN'] },
 ]
+
+const PAGINAS_VALIDAS = new Set<Pagina>(NAV_ITEMS.map(i => i.id))
+
+function leerPaginaDeHash(): Pagina {
+  if (typeof window === 'undefined') return 'dashboard'
+  const raw = window.location.hash.replace(/^#\/?/, '') as Pagina
+  return PAGINAS_VALIDAS.has(raw) ? raw : 'dashboard'
+}
 
 // ── App principal ─────────────────────────────────────────────
 export default function App() {
   const { nombre, rol, logout } = useAuthStore()
   const { tema, toggle } = useThemeStore()
-  const [pagina,          setPagina]          = useState<Pagina>('dashboard')
+  const [pagina,          setPagina]          = useState<Pagina>(leerPaginaDeHash)
   const [modalAbierto,    setModalAbierto]    = useState(false)
   const [mensaje,         setMensaje]         = useState<string | null>(null)
   const [sidebarAbierto,  setSidebarAbierto]  = useState(false)
@@ -73,6 +95,13 @@ export default function App() {
       setMensaje(null)
       timerToast.current = undefined
     }, 3000)
+  }, [])
+
+  // Sincroniza navegación con el hash de URL (soporta recarga y botón Atrás/Adelante).
+  useEffect(() => {
+    const onHashChange = () => setPagina(leerPaginaDeHash())
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
   // Re-aplica el tema cuando cambia la preferencia del sistema.
@@ -100,16 +129,24 @@ export default function App() {
     }
   }, [logout])
 
-  // Si el rol activo no tiene acceso a la vista actual, redirige a la
-  // primera sección permitida para su rol (ej. 'limpieza' para LIMPIEZA).
   const rolEfectivo = (rol ?? 'ADMIN') as Rol
   const paginaEfectiva: Pagina = NAV_ITEMS
       .some(item => item.id === pagina && item.roles.includes(rolEfectivo))
       ? pagina
       : (NAV_ITEMS.find(item => item.roles.includes(rolEfectivo))?.id ?? 'dashboard')
 
+  useEffect(() => {
+    const esperado = `#/${paginaEfectiva}`
+    if (window.location.hash !== esperado) {
+      window.history.replaceState(null, '', esperado)
+    }
+  }, [paginaEfectiva])
+
   const handleNavClick = (id: Pagina) => {
     setPagina(id)
+    if (window.location.hash !== `#/${id}`) {
+      window.location.hash = `#/${id}`
+    }
     setSidebarAbierto(false)
   }
 
@@ -123,6 +160,7 @@ export default function App() {
           {/* Overlay oscuro del sidebar en móvil */}
           {sidebarAbierto && (
               <div
+                  aria-hidden="true"
                   className="lg:hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-30 animate-fadeIn"
                   onClick={() => setSidebarAbierto(false)}
               />
@@ -151,7 +189,7 @@ export default function App() {
             </div>
 
             {/* Navegación */}
-            <nav className="px-3 flex-1 overflow-y-auto">
+            <nav aria-label="Navegación principal" className="px-3 flex-1 overflow-y-auto">
               <div className="text-[10px] font-semibold uppercase tracking-wider
                               text-gray-400 px-3 pt-2 pb-1">
                 Menú
@@ -163,6 +201,8 @@ export default function App() {
                     return (
                       <button
                           key={item.id}
+                          type="button"
+                          aria-current={on ? 'page' : undefined}
                           onClick={() => handleNavClick(item.id)}
                           className={`group w-full text-left pl-3 pr-3 py-2 rounded-md text-[13px] mb-0.5
                                flex items-center gap-2.5 transition-colors duration-150 relative
@@ -185,6 +225,7 @@ export default function App() {
 
               {!esLimpieza && (
                   <button
+                      type="button"
                       onClick={() => { abrirModal(); setSidebarAbierto(false) }}
                       className="t-btn-primary w-full mt-3"
                   >
@@ -202,6 +243,7 @@ export default function App() {
                 </div>
               </div>
               <button
+                  type="button"
                   onClick={() => { void handleLogout() }}
                   className="text-[12px] text-gray-400 hover:text-brand transition-colors"
               >
@@ -216,6 +258,7 @@ export default function App() {
                              px-5 lg:px-7 py-3.5 flex items-center justify-between flex-shrink-0 gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <button
+                    type="button"
                     className="lg:hidden text-gray-500 hover:text-ink text-lg leading-none"
                     onClick={() => setSidebarAbierto(!sidebarAbierto)}
                     aria-label={sidebarAbierto ? 'Cerrar menú' : 'Abrir menú'}
@@ -229,6 +272,7 @@ export default function App() {
               </div>
 
               <button
+                  type="button"
                   onClick={toggle}
                   aria-label="Cambiar tema"
                   title="Cambiar tema"
@@ -243,6 +287,7 @@ export default function App() {
             <div className="flex-1 overflow-hidden p-4 lg:p-6">
               {paginaEfectiva === 'dashboard' && !esLimpieza && (
                   <DashboardPage
+                      onNuevaReserva={abrirModal}
                       onMensaje={mostrarMensaje}
                       refreshSignal={versionReservas}
                   />
@@ -282,10 +327,15 @@ export default function App() {
                     <UsuariosPage onMensaje={mostrarMensaje} />
                   </Suspense>
               )}
+              {paginaEfectiva === 'auditorias' && rol === 'ADMIN' && (
+                  <Suspense fallback={<Fallback texto="Cargando auditoría..." />}>
+                    <AuditoriasPage />
+                  </Suspense>
+              )}
             </div>
           </main>
 
-          {/* ── Modal Nueva Reserva ───────────────────────────── */}
+          {/* ── Modal único Nueva Reserva ─────────────────────── */}
           <Modal
               abierto={modalAbierto}
               titulo="Nueva reserva"
@@ -300,24 +350,22 @@ export default function App() {
             />
           </Modal>
 
-          {/* ── Toast ─────────────────────────────────────────── */}
+          {/* ── Toast accesible ───────────────────────────────── */}
           {mensaje && (
-              <div className="fixed left-1/2 -translate-x-1/2 z-50
+              <div
+                  role="status"
+                  aria-live="polite"
+                  className="fixed left-1/2 -translate-x-1/2 z-50
                   bg-gray-900 text-gray-50 text-[12px] font-medium
                   px-5 py-2.5 rounded-lg shadow-modal
-                  bottom-16 lg:bottom-5 animate-slideUp">
+                  bottom-16 lg:bottom-5 animate-slideUp"
+              >
                 {mensaje}
               </div>
           )}
         </div>
       </PrivateRoute>
   )
-}
-
-function esOscuro(tema: string): boolean {
-  if (tema === 'dark')  return true
-  if (tema === 'light') return false
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
 function Fallback({ texto }: { texto: string }) {

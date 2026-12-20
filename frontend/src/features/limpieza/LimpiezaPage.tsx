@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { capitalizar, formatFecha } from '@/lib/format'
+import { ESTADO_HAB_CFG } from '@/lib/estadoHabitacion'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
     habitacionService,
@@ -10,31 +11,6 @@ import {
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
 
 type Filtro = 'TODAS' | 'LIMPIEZA' | 'URGENTES' | 'SALIDAS_HOY' | 'MANTENIMIENTO' | 'LIBRE' | 'OCUPADA'
-
-const PISOS = [1, 2, 3, 4, 5]
-
-const ESTADO_CFG = {
-    LIBRE: {
-        label: 'Libre',
-        bg: 'bg-green-50/80', border: 'border-green-200/60',
-        dot: 'bg-green-500', text: 'text-green-700',
-    },
-    OCUPADA: {
-        label: 'Ocupada',
-        bg: 'bg-red-50/80', border: 'border-red-200/60',
-        dot: 'bg-red-500', text: 'text-red-700',
-    },
-    MANTENIMIENTO: {
-        label: 'Mantenimiento',
-        bg: 'bg-amber-50/80', border: 'border-amber-200/60',
-        dot: 'bg-amber-500', text: 'text-amber-700',
-    },
-    LIMPIEZA: {
-        label: 'Limpieza',
-        bg: 'bg-blue-50/80', border: 'border-blue-200/60',
-        dot: 'bg-blue-500', text: 'text-blue-700',
-    },
-} as const
 
 interface Props {
     onMensaje: (msg: string) => void
@@ -97,7 +73,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
     }, [habitaciones, filtro])
 
     const pisosConHabitaciones = useMemo(() =>
-        PISOS.filter(p => filtradas.some(h => h.piso === p)),
+        Array.from(new Set(filtradas.map(h => h.piso))).sort((a, b) => a - b),
     [filtradas])
 
     const handleCambiarEstado = useCallback(async (
@@ -138,7 +114,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
             <div className="flex-1 min-w-0 flex flex-col gap-4 min-h-0">
 
                 {/* ── Stats: tarjetas minimalistas ──────────────────── */}
-                <div className="grid grid-cols-3 lg:grid-cols-6 gap-3 flex-shrink-0">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 flex-shrink-0">
                     {[
                         { label: 'Limpieza',      value: stats.limpieza,      color: 'text-blue-600',    filtro: 'LIMPIEZA'      },
                         { label: 'Urgentes hoy',  value: stats.urgentes,      color: 'text-violet-600',  filtro: 'URGENTES'      },
@@ -312,7 +288,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
     procesando,
     onCambiarEstado,
 }: CardProps) {
-    const cfg = ESTADO_CFG[habitacion.estado] ?? ESTADO_CFG.LIBRE
+    const cfg = ESTADO_HAB_CFG[habitacion.estado] ?? ESTADO_HAB_CFG.LIBRE
 
     const saleHoy =
         habitacion.estado === 'OCUPADA' &&

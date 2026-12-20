@@ -42,14 +42,31 @@ public class PagoService {
 
     // ── Registrar un pago para una reserva ────────────────────
     public PagoResponseDTO registrarPago(UUID reservaId, PagoRequestDTO dto) {
-        Reserva reserva = reservaRepo.findById(reservaId)
+        // Lock pesimista sobre la reserva para serializar pagos concurrentes
+        // y garantizar que no se exceda el saldo pendiente.
+        Reserva reserva = reservaRepo.findWithLockById(reservaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada: " + reservaId));
 
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se pueden registrar pagos en una reserva cancelada.");
         }
 
-        MetodoPago metodo = MetodoPago.valueOf(dto.metodoPago().toUpperCase(Locale.ROOT));
+        BigDecimal monto = dto.monto().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalEstancia = reserva.calcularTotalEstancia();
+        BigDecimal totalPagado = pagoRepo.sumarPorReservaYEstado(reservaId, EstadoPago.PAGADO);
+        BigDecimal saldoPendiente = totalEstancia.subtract(totalPagado).max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        if (saldoPendiente.compareTo(BigDecimal.ZERO) == 0) {
+            throw new IllegalStateException("La reserva ya se encuentra pagada completamente.");
+        }
+        if (monto.compareTo(saldoPendiente) > 0) {
+            throw new IllegalArgumentException(
+                    "El monto (S/ " + monto + ") excede el saldo pendiente de S/ " + saldoPendiente + "."
+            );
+        }
+
+        MetodoPago metodo = MetodoPago.valueOf(dto.metodoPago().trim().toUpperCase(Locale.ROOT));
 
         // Obtener usuario autenticado
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
@@ -58,12 +75,15 @@ public class PagoService {
             usuario = usuarioRepo.findByEmail(auth.getName()).orElse(null);
         }
 
+        String referencia = dto.referencia() != null && !dto.referencia().isBlank()
+                ? dto.referencia().trim() : null;
+
         Pago pago = Pago.builder()
                 .reserva(reserva)
-                .monto(dto.monto().setScale(2, RoundingMode.HALF_UP))
+                .monto(monto)
                 .metodoPago(metodo)
                 .estadoPago(EstadoPago.PAGADO)
-                .referencia(dto.referencia())
+                .referencia(referencia)
                 .fechaPago(LocalDateTime.now(clock))
                 .usuario(usuario)
                 .build();

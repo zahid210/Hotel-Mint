@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { authService, LoginForm } from '@/services/authService'
 import { useAuthStore } from '@/store/useAuthStore'
-import { useThemeStore } from '@/store/useThemeStore'
+import { useThemeStore, esOscuro } from '@/store/useThemeStore'
 
 interface Props {
     onLogin: () => void
@@ -20,7 +20,10 @@ export function LoginPage({ onLogin }: Props) {
         setCargando(true)
         setError(null)
         try {
-            const res = await authService.login(data)
+            const res = await authService.login({
+                email: data.email.trim(),
+                password: data.password,
+            })
             setAuth(res.email, res.nombre, res.rol)
             onLogin()
         } catch (e: unknown) {
@@ -42,6 +45,7 @@ export function LoginPage({ onLogin }: Props) {
 
             {/* Toggle de tema */}
             <button
+                type="button"
                 onClick={toggle}
                 aria-label="Cambiar tema"
                 title="Cambiar tema"
@@ -49,7 +53,7 @@ export function LoginPage({ onLogin }: Props) {
                            rounded-md text-[15px] text-gray-500 hover:text-ink
                            hover:bg-gray-100 transition-colors z-10"
             >
-                {tema === 'dark' ? '☀' : '☾'}
+                {esOscuro(tema) ? '☀' : '☾'}
             </button>
 
             <div className="w-full max-w-sm relative z-10">
@@ -72,8 +76,11 @@ export function LoginPage({ onLogin }: Props) {
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
 
                         {error && (
-                            <div className="flex items-center gap-2 p-3 rounded-md
-                              bg-red-50 border border-red-200 text-red-700 text-[12px]">
+                            <div
+                                role="alert"
+                                className="flex items-center gap-2 p-3 rounded-md
+                              bg-red-50 border border-red-200 text-red-700 text-[12px]"
+                            >
                                 <span>⚠</span>
                                 <span>{error}</span>
                             </div>
@@ -90,7 +97,7 @@ export function LoginPage({ onLogin }: Props) {
                                     pattern: { value: /\S+@\S+\.\S+/, message: 'Email inválido' }
                                 })}
                                 type="email"
-                                placeholder="zahidmatos@hotel.com"
+                                placeholder="usuario@hotel.com"
                                 className={campo}
                                 autoComplete="email"
                             />
@@ -107,7 +114,6 @@ export function LoginPage({ onLogin }: Props) {
                                 id="password"
                                 {...register('password', {
                                     required: 'La contraseña es obligatoria',
-                                    minLength: { value: 6, message: 'Mínimo 6 caracteres' }
                                 })}
                                 type="password"
                                 placeholder="••••••••"

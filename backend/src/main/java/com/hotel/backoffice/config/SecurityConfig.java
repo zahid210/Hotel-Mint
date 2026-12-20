@@ -14,13 +14,14 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.session.NullAuthenticatedSessionStrategy;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
@@ -53,10 +54,15 @@ public class SecurityConfig {
                 .secure(cookieSecure || "None".equalsIgnoreCase(cookieSameSite))
                 .sameSite(normalizarSameSite(cookieSameSite)));
 
+        var nullSessionStrategy = new NullAuthenticatedSessionStrategy();
+
         http
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(csrfRequestHandler)
+                        // Stateless JWT: evita que CsrfAuthenticationStrategy borre
+                        // XSRF-TOKEN en cada petición autenticada al no existir sesión HTTP.
+                        .sessionAuthenticationStrategy(nullSessionStrategy)
                         .ignoringRequestMatchers(request -> {
                             String header = request.getHeader("Authorization");
                             if (header == null || !header.startsWith("Bearer ")) return false;
@@ -74,8 +80,9 @@ public class SecurityConfig {
                         })
                 )
                 .cors(cors -> {})
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                .sessionManagement(session -> session
+                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        .sessionAuthenticationStrategy(nullSessionStrategy)
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) -> {
@@ -83,6 +90,18 @@ public class SecurityConfig {
                             response.setContentType("application/json;charset=UTF-8");
                             response.getWriter().write(
                                     "{\"codigo\":\"NO_AUTORIZADO\",\"mensaje\":\"Token inválido o expirado.\"}");
+                        })
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType("application/json;charset=UTF-8");
+                            String codigo = accessDeniedException instanceof CsrfException
+                                    ? "CSRF_INVALIDO"
+                                    : "SIN_PERMISOS";
+                            String mensaje = accessDeniedException instanceof CsrfException
+                                    ? "Token CSRF inválido o ausente. Recargue la página e intente nuevamente."
+                                    : "No tiene permisos para esta acción.";
+                            response.getWriter().write(
+                                    "{\"codigo\":\"" + codigo + "\",\"mensaje\":\"" + mensaje + "\"}");
                         })
                 )
                 .authorizeHttpRequests(auth -> auth

@@ -2,7 +2,7 @@ spring:
   datasource:
     url:      ${DATABASE_URL:jdbc:mariadb://localhost:3306/hotel_bahia}
     username: ${DATABASE_USERNAME:hotel}
-    password: ${DATABASE_PASSWORD:hotel_bahia}
+    password: ${DATABASE_PASSWORD:}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       maximum-pool-size: 5

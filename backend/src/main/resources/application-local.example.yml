@@ -1,27 +1,34 @@
 # Plantilla de configuración local. Copiar a application-local.yml
 # (este archivo local está en .gitignore y no se sube a Git).
 #
-#   cp application-local.example.yml application-local.yml
-# O simplemente ejecutar ./scripts/dev.sh: lo copia automáticamente.
+#   cp backend/src/main/resources/application-local.example.yml \
+#      backend/src/main/resources/application-local.yml
+#   cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 spring:
   datasource:
     url: jdbc:mariadb://localhost:3306/hotel_bahia
     username: hotel
-    password: hotel_bahia
+    password: CambiaEstaClaveLocal2026!
     driver-class-name: org.mariadb.jdbc.Driver
 
   jpa:
     hibernate:
-      # create: reinicia la BD desde cero en cada arranque local
-      ddl-auto: create
+      # validate: coincide con las migraciones versionadas de Flyway
+      ddl-auto: validate
     show-sql: true
+
+  flyway:
+    enabled: true
 
 app:
   jwt:
     secret: local-dev-secret-key-for-hotel-bahia-not-for-production-use-only-32chars!!
-    expiration-ms: 86400000
+    expiration-ms: 900000
+    refresh-expiration-ms: 604800000
+    cookie-secure: false
   admin:
     email:    zahidmatos@hotel.com
     nombre:   Zahid Matos
-    # Solo dev: si la BD está vacía se crea el admin con esta password
-    password: hotel_bahia
+    # Debe cumplir PasswordPolicy (mín. 12 chars, mayúscula, minúscula, número y símbolo)
+    password: AdminLocal2026!Seguro
+  seed-demo: true
