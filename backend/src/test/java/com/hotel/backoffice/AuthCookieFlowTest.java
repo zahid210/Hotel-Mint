@@ -36,33 +36,33 @@ class AuthCookieFlowTest {
     private PasswordEncoder passwordEncoder;
 
     private String crearUsuario() {
-        String email = "cookie_" + System.nanoTime() + "@auditoria.test";
+        String username = "cookie_" + System.nanoTime();
         usuarioRepo.save(Usuario.builder()
                 .nombre("Cookie Test")
-                .email(email)
+                .username(username)
                 .password(passwordEncoder.encode("PasswordSegura123!"))
                 .rol(Usuario.Rol.RECEPCIONISTA)
                 .activo(true)
                 .build());
-        return email;
+        return username;
     }
 
-    private String cuerpoLogin(String email) {
-        return "{\"email\":\"" + email + "\",\"password\":\"PasswordSegura123!\"}";
+    private String cuerpoLogin(String username) {
+        return "{\"username\":\"" + username + "\",\"password\":\"PasswordSegura123!\"}";
     }
 
     @Test
     @DisplayName("P1-01: login emite cookies HttpOnly y no expone el token en JSON")
     void loginEmiteCookiesHttpOnlySinTokenEnBody() throws Exception {
-        String email = crearUsuario();
+        String username = crearUsuario();
 
         MvcResult result = mvc.perform(post("/api/v1/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoLogin(email)))
+                        .content(cuerpoLogin(username)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.token").doesNotExist())
-                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.username").value(username))
                 .andReturn();
 
         Cookie access = result.getResponse().getCookie("access_token");
@@ -78,18 +78,18 @@ class AuthCookieFlowTest {
         // El token ya no se expone en el cuerpo; se valida con la cookie.
         mvc.perform(get("/api/v1/auth/me").cookie(access))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value(email));
+                .andExpect(jsonPath("$.username").value(username));
     }
 
     @Test
     @DisplayName("P1-01: refresh rota el token y el anterior deja de ser válido")
     void refreshRotaTokenYRevocaElAnterior() throws Exception {
-        String email = crearUsuario();
+        String username = crearUsuario();
 
         MvcResult login = mvc.perform(post("/api/v1/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoLogin(email)))
+                        .content(cuerpoLogin(username)))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -100,7 +100,7 @@ class AuthCookieFlowTest {
                         .with(csrf())
                         .cookie(refreshOriginal))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.email").value(email))
+                .andExpect(jsonPath("$.username").value(username))
                 .andReturn();
 
         Cookie refreshNuevo = refresco.getResponse().getCookie("refresh_token");
@@ -117,12 +117,12 @@ class AuthCookieFlowTest {
     @Test
     @DisplayName("P1-01: logout revoca la sesión y el access token deja de servir")
     void logoutRevocaSesionEnServidor() throws Exception {
-        String email = crearUsuario();
+        String username = crearUsuario();
 
         MvcResult login = mvc.perform(post("/api/v1/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoLogin(email)))
+                        .content(cuerpoLogin(username)))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -143,11 +143,11 @@ class AuthCookieFlowTest {
     @Test
     @DisplayName("P1-01: una petición mutante sin CSRF es rechazada")
     void peticionSinCsrfEsRechazada() throws Exception {
-        String email = crearUsuario();
+        String username = crearUsuario();
 
         mvc.perform(post("/api/v1/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpoLogin(email)))
+                        .content(cuerpoLogin(username)))
                 .andExpect(status().isForbidden());
     }
 }

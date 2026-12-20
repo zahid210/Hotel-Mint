@@ -5,7 +5,7 @@ package com.hotel.backoffice.dto.response;
  * viaja exclusivamente en cookies HttpOnly.
  */
 public record AuthResponseDTO(
-        String email,
+        String username,
         String nombre,
         String rol
 ) {}

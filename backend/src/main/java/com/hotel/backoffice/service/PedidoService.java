@@ -248,13 +248,13 @@ public class PedidoService {
 
     private Usuario usuarioActual() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        String email = (auth != null) ? auth.getName() : null;
-        if (email == null) {
+        String username = (auth != null) ? auth.getName() : null;
+        if (username == null) {
             throw new IllegalArgumentException("Sesión no válida.");
         }
-        return usuarioRepo.findByEmail(email)
+        return usuarioRepo.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Usuario no encontrado: " + email));
+                        "Usuario no encontrado: " + username));
     }
 
     private EstadoPedido parseEstado(String estado) {

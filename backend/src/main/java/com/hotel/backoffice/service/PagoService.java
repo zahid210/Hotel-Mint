@@ -72,7 +72,7 @@ public class PagoService {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         Usuario usuario = null;
         if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
-            usuario = usuarioRepo.findByEmail(auth.getName()).orElse(null);
+            usuario = usuarioRepo.findByUsername(auth.getName()).orElse(null);
         }
 
         String referencia = dto.referencia() != null && !dto.referencia().isBlank()

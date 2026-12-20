@@ -213,12 +213,12 @@ public class ReservaService {
 
         // 6. Usuario autenticado que registra la reserva
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        String email = (auth != null ? auth.getName() : null);
-        if (email == null || "anonymousUser".equals(email)) {
+        String username = (auth != null ? auth.getName() : null);
+        if (username == null || "anonymousUser".equals(username)) {
             throw new IllegalStateException("No se encontró un usuario autenticado para registrar la reserva.");
         }
-        Usuario usuario = usuarioRepo.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado: " + email));
+        Usuario usuario = usuarioRepo.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado: " + username));
 
         // 7. Resolver horas acordadas
         LocalTime horaEntrada = (dto.horaEntradaAcordada() != null)

@@ -55,9 +55,9 @@ api.interceptors.request.use(async (config) => {
 })
 
 export interface SesionUsuario {
-    email:  string
-    nombre: string
-    rol:    string
+    username: string
+    nombre:   string
+    rol:      string
 }
 
 /** Forma estándar de una página de Spring Data. */
@@ -82,7 +82,7 @@ export function refrescarSesion(): Promise<SesionUsuario> {
     if (!refreshPromise) {
         refreshPromise = api.post<SesionUsuario>('/auth/refresh')
             .then(({ data }) => {
-                useAuthStore.getState().setAuth(data.email, data.nombre, data.rol)
+                useAuthStore.getState().setAuth(data.username, data.nombre, data.rol)
                 return data
             })
             .finally(() => { refreshPromise = null })

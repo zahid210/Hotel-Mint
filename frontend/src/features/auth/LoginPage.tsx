@@ -21,10 +21,10 @@ export function LoginPage({ onLogin }: Props) {
         setError(null)
         try {
             const res = await authService.login({
-                email: data.email.trim(),
+                username: data.username.trim(),
                 password: data.password,
             })
-            setAuth(res.email, res.nombre, res.rol)
+            setAuth(res.username, res.nombre, res.rol)
             onLogin()
         } catch (e: unknown) {
             if (e instanceof Error) {
@@ -87,22 +87,21 @@ export function LoginPage({ onLogin }: Props) {
                         )}
 
                         <div>
-                            <label htmlFor="email" className={lbl}>
-                                Correo electrónico
+                            <label htmlFor="username" className={lbl}>
+                                Usuario
                             </label>
                             <input
-                                id="email"
-                                {...register('email', {
-                                    required: 'El email es obligatorio',
-                                    pattern: { value: /\S+@\S+\.\S+/, message: 'Email inválido' }
+                                id="username"
+                                {...register('username', {
+                                    required: 'El usuario es obligatorio',
                                 })}
-                                type="email"
-                                placeholder="usuario@hotel.com"
+                                type="text"
+                                placeholder="nombre.usuario"
                                 className={campo}
-                                autoComplete="email"
+                                autoComplete="username"
                             />
-                            {errors.email && (
-                                <p className="text-[11px] text-red-500 mt-1.5">{errors.email.message}</p>
+                            {errors.username && (
+                                <p className="text-[11px] text-red-500 mt-1.5">{errors.username.message}</p>
                             )}
                         </div>
 

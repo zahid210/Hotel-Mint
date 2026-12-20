@@ -27,8 +27,7 @@ app:
     refresh-expiration-ms: 604800000
     cookie-secure: false
   admin:
-    email:    zahidmatos@hotel.com
+    username: admin
     nombre:   Zahid Matos
     # Debe cumplir PasswordPolicy (mín. 12 chars, mayúscula, minúscula, número y símbolo)
     password: AdminLocal2026!Seguro
-  seed-demo: true

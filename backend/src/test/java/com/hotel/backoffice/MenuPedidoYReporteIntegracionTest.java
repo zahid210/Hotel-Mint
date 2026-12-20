@@ -50,10 +50,10 @@ class MenuPedidoYReporteIntegracionTest {
     @Autowired private SesionLimpiezaTask sesionLimpiezaTask;
 
     private Usuario asegurarAdminActor() {
-        return usuarioRepo.findByEmail("admin_it@hotel.test")
+        return usuarioRepo.findByUsername("admin_it")
                 .orElseGet(() -> usuarioRepo.save(Usuario.builder()
                         .nombre("Admin IT")
-                        .email("admin_it@hotel.test")
+                        .username("admin_it")
                         .password("$2a$12$abcdefghijklmnopqrstuv")
                         .rol(Rol.ADMIN)
                         .activo(true)
@@ -95,7 +95,7 @@ class MenuPedidoYReporteIntegracionTest {
     }
 
     @Test
-    @WithMockUser(username = "admin_it@hotel.test", roles = "ADMIN")
+    @WithMockUser(username = "admin_it", roles = "ADMIN")
     @DisplayName("CRUD completo de menú (crear, listar, actualizar, eliminar)")
     void crudMenuCompleto() throws Exception {
         MvcResult creado = mvc.perform(post("/api/v1/menu")
@@ -125,7 +125,7 @@ class MenuPedidoYReporteIntegracionTest {
     }
 
     @Test
-    @WithMockUser(username = "admin_it@hotel.test", roles = "ADMIN")
+    @WithMockUser(username = "admin_it", roles = "ADMIN")
     @DisplayName("H-06 y H-07: Pedidos rechazan cantidad negativa y bloquean cancelación tras checkout")
     void pedidosValidanCantidadYBloqueanCancelacionTrasCheckout() throws Exception {
         Reserva res = crearReservaEnCheckIn(100.0);
@@ -190,7 +190,7 @@ class MenuPedidoYReporteIntegracionTest {
     }
 
     @Test
-    @WithMockUser(username = "admin_it@hotel.test", roles = "ADMIN")
+    @WithMockUser(username = "admin_it", roles = "ADMIN")
     @DisplayName("H-10, H-15 y H-16: Reserva rechaza fechas pasadas, congela precio y Pago rechaza sobrepago")
     void reservaCongelaPrecioYRechazaPasadoYPagoRechazaSobrepago() throws Exception {
         asegurarAdminActor();
@@ -255,7 +255,7 @@ class MenuPedidoYReporteIntegracionTest {
     }
 
     @Test
-    @WithMockUser(username = "admin_it@hotel.test", roles = "ADMIN")
+    @WithMockUser(username = "admin_it", roles = "ADMIN")
     @DisplayName("H-11 y H-12: Reportes limitan rango a 366 días y endpoints /hoy, /semana, /mes, /server/time funcionan")
     void reportesLimitanRangoYEndpointsResponden() throws Exception {
         mvc.perform(get("/api/v1/reportes")

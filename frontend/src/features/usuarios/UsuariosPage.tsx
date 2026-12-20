@@ -34,10 +34,10 @@ export function UsuariosPage({ onMensaje }: Props) {
 
     const [modalTipo, setModalTipo] = useState<ModalTipo>(null)
     const [seleccion, setSeleccion] = useState<Usuario | null>(null)
-    const [form,      setForm]      = useState<{ nombre: string; email: string;
+    const [form,      setForm]      = useState<{ nombre: string; username: string;
                                                  rol: RolState; activo: boolean;
                                                  password: string }>({
-        nombre: '', email: '', rol: 'RECEPCIONISTA', activo: true, password: '',
+        nombre: '', username: '', rol: 'RECEPCIONISTA', activo: true, password: '',
     })
     const [guardando, setGuardando] = useState(false)
     const [errorForm, setErrorForm] = useState<string | null>(null)
@@ -62,35 +62,37 @@ export function UsuariosPage({ onMensaje }: Props) {
         if (!q) return usuarios
         return usuarios.filter(u =>
             u.nombre.toLowerCase().includes(q) ||
-            u.email.toLowerCase().includes(q) ||
+            u.username.toLowerCase().includes(q) ||
             u.rol.toLowerCase().includes(q)
         )
     }, [usuarios, busqueda])
 
     const abrirCrear = () => {
         setSeleccion(null)
-        setForm({ nombre: '', email: '', rol: 'RECEPCIONISTA', activo: true, password: '' })
+        setForm({ nombre: '', username: '', rol: 'RECEPCIONISTA', activo: true, password: '' })
         setErrorForm(null)
         setModalTipo('crear')
     }
 
     const abrirEditar = (u: Usuario) => {
         setSeleccion(u)
-        setForm({ nombre: u.nombre, email: u.email, rol: u.rol, activo: u.activo, password: '' })
+        setForm({ nombre: u.nombre, username: u.username, rol: u.rol, activo: u.activo, password: '' })
         setErrorForm(null)
         setModalTipo('editar')
     }
 
     const abrirPassword = (u: Usuario) => {
         setSeleccion(u)
-        setForm({ nombre: u.nombre, email: u.email, rol: u.rol, activo: u.activo, password: '' })
+        setForm({ nombre: u.nombre, username: u.username, rol: u.rol, activo: u.activo, password: '' })
         setErrorForm(null)
         setModalTipo('password')
     }
 
     const validarBase = (): string | null => {
         if (!form.nombre.trim()) return 'El nombre es obligatorio'
-        if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) return 'Ingresa un email válido'
+        if (!/^[a-zA-Z0-9._-]{3,50}$/.test(form.username.trim())) {
+            return 'El usuario debe tener entre 3 y 50 caracteres (letras, números, . _ -)'
+        }
         return null
     }
 
@@ -105,7 +107,7 @@ export function UsuariosPage({ onMensaje }: Props) {
         try {
             await usuarioService.crear({
                 nombre: form.nombre.trim(),
-                email: form.email.trim().toLowerCase(),
+                username: form.username.trim().toLowerCase(),
                 password: form.password,
                 rol: form.rol,
             })
@@ -130,7 +132,7 @@ export function UsuariosPage({ onMensaje }: Props) {
         try {
             const dto: UsuarioUpdate = {
                 nombre: form.nombre.trim(),
-                email: form.email.trim().toLowerCase(),
+                username: form.username.trim().toLowerCase(),
                 rol: form.rol,
                 activo: form.activo,
             }
@@ -180,7 +182,7 @@ export function UsuariosPage({ onMensaje }: Props) {
                     type="text"
                     value={busqueda}
                     onChange={e => setBusqueda(e.target.value)}
-                    placeholder="Buscar por nombre, email o rol..."
+                    placeholder="Buscar por nombre, usuario o rol..."
                     aria-label="Buscar usuarios"
                     autoComplete="off"
                     name="buscar-usuarios"
@@ -209,7 +211,7 @@ export function UsuariosPage({ onMensaje }: Props) {
                     <table className="w-full border-collapse text-[13px]">
                         <thead className="sticky top-0 z-10">
                             <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
-                                {['Nombre', 'Email', 'Rol', 'Estado', '']
+                                {['Nombre', 'Usuario', 'Rol', 'Estado', '']
                                     .map((col, i) => (
                                         <th key={i} className="t-th">{col}</th>
                                     ))}
@@ -223,7 +225,7 @@ export function UsuariosPage({ onMensaje }: Props) {
                                         {u.nombre}
                                     </td>
                                     <td className="t-td font-mono text-gray-400">
-                                        {u.email}
+                                        {u.username}
                                     </td>
                                     <td className="t-td">
                                         <span className={`t-badge ${CONST_ROL[u.rol]}`}>
@@ -271,7 +273,7 @@ export function UsuariosPage({ onMensaje }: Props) {
             <Modal abierto={modalTipo === 'crear'} titulo="Nuevo usuario"
                    onCerrar={() => setModalTipo(null)}>
                 <FormUsuario
-                    nombre={form.nombre} email={form.email}
+                    nombre={form.nombre} username={form.username}
                     password={form.password} rol={form.rol}
                     onChange={setForm}
                     errorForm={errorForm}
@@ -286,7 +288,7 @@ export function UsuariosPage({ onMensaje }: Props) {
             <Modal abierto={modalTipo === 'editar'} titulo="Editar usuario"
                    onCerrar={() => setModalTipo(null)}>
                 <FormUsuario
-                    nombre={form.nombre} email={form.email}
+                    nombre={form.nombre} username={form.username}
                     password={form.password} rol={form.rol} activo={form.activo}
                     onChange={setForm}
                     errorForm={errorForm}
@@ -303,7 +305,7 @@ export function UsuariosPage({ onMensaje }: Props) {
                    onCerrar={() => setModalTipo(null)}>
                 <FormUsuario
                     nombre={seleccion?.nombre ?? ''}
-                    email={seleccion?.email ?? ''}
+                    username={seleccion?.username ?? ''}
                     password={form.password} rol={seleccion?.rol ?? 'RECEPCIONISTA'}
                     onChange={setForm}
                     errorForm={errorForm}
@@ -319,16 +321,16 @@ export function UsuariosPage({ onMensaje }: Props) {
 }
 
 function FormUsuario({
-    nombre, email, password, rol, activo,
+    nombre, username, password, rol, activo,
     onChange, errorForm, guardando, accionTexto,
     onGuardar, onCerrar, mostrarPassword, mostrarActivo, soloPassword,
 }: {
     nombre: string
-    email: string
+    username: string
     password: string
     rol: RolState
     activo?: boolean
-    onChange: (f: { nombre: string; email: string; rol: RolState;
+    onChange: (f: { nombre: string; username: string; rol: RolState;
                      activo: boolean; password: string }) => void
     errorForm: string | null
     guardando: boolean
@@ -339,9 +341,9 @@ function FormUsuario({
     mostrarActivo?: boolean
     soloPassword?: boolean
 }) {
-    const set = (p: Partial<{ nombre: string; email: string; rol: RolState;
+    const set = (p: Partial<{ nombre: string; username: string; rol: RolState;
                                activo: boolean; password: string }>) =>
-        onChange({ nombre, email, rol, activo: activo ?? true, password, ...p })
+        onChange({ nombre, username, rol, activo: activo ?? true, password, ...p })
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault()
@@ -368,15 +370,15 @@ function FormUsuario({
                     </div>
 
                     <div>
-                        <label className="t-label" htmlFor="us-email">
-                            Email *
+                        <label className="t-label" htmlFor="us-username">
+                            Usuario *
                         </label>
                         <input
-                            id="us-email"
-                            type="email"
-                            maxLength={150}
-                            value={email}
-                            onChange={e => set({ email: e.target.value })}
+                            id="us-username"
+                            type="text"
+                            maxLength={50}
+                            value={username}
+                            onChange={e => set({ username: e.target.value })}
                             autoComplete="off"
                             className="t-input"
                         />

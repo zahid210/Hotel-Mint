@@ -1,7 +1,7 @@
 import { api, refrescarSesion, type SesionUsuario } from './api'
 
 export interface LoginForm {
-    email:    string
+    username: string
     password: string
 }
 

@@ -27,12 +27,12 @@ class AuthSecurityTest {
     @Autowired
     private UsuarioRepository usuarioRepo;
 
-    private String emailUnico() {
-        return "test" + System.currentTimeMillis() + "@auditoria.test";
+    private String usernameUnico() {
+        return "test_" + System.currentTimeMillis();
     }
 
-    private String cuerpo(String email) {
-        return "{\"nombre\":\"Prueba\",\"email\":\"" + email
+    private String cuerpo(String username) {
+        return "{\"nombre\":\"Prueba\",\"username\":\"" + username
                 + "\",\"password\":\"Tru3b4h1a!2026\"}";
     }
 
@@ -41,7 +41,7 @@ class AuthSecurityTest {
         mvc.perform(post("/api/v1/auth/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo(emailUnico())))
+                        .content(cuerpo(usernameUnico())))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -51,22 +51,22 @@ class AuthSecurityTest {
         mvc.perform(post("/api/v1/auth/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo(emailUnico())))
+                        .content(cuerpo(usernameUnico())))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     @WithMockUser(roles = "ADMIN")
     void registerComoAdminCreaRecepcionista() throws Exception {
-        String email = emailUnico();
+        String username = usernameUnico();
 
         mvc.perform(post("/api/v1/auth/register")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(cuerpo(email)))
+                        .content(cuerpo(username)))
                 .andExpect(status().isCreated());
 
-        Usuario creado = usuarioRepo.findByEmail(email)
+        Usuario creado = usuarioRepo.findByUsername(username)
                 .orElseThrow(() -> new AssertionError("No se creó el usuario"));
         assertEquals(Usuario.Rol.RECEPCIONISTA, creado.getRol());
         usuarioRepo.delete(creado);

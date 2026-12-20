@@ -7,9 +7,11 @@ public record UsuarioRequestDTO(
         @Size(max = 100, message = "El nombre no puede exceder 100 caracteres")
         String nombre,
 
-        @NotBlank @Email(message = "Email inválido")
-        @Size(max = 150, message = "El email no puede exceder 150 caracteres")
-        String email,
+        @NotBlank(message = "El usuario es obligatorio")
+        @Size(min = 3, max = 50, message = "El usuario debe tener entre 3 y 50 caracteres")
+        @Pattern(regexp = "^[a-zA-Z0-9._-]+$",
+                 message = "El usuario solo puede contener letras, números, punto, guion y guion bajo")
+        String username,
 
         @NotBlank(message = "La contraseña es obligatoria")
         @Size(min = 12, max = 72, message = "La contraseña debe tener entre 12 y 72 caracteres")

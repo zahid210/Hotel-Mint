@@ -12,12 +12,12 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class LoginRateLimiter {
 
-    private static final int MAX_INTENTOS_EMAIL = 5;
-    private static final int MAX_INTENTOS_IP    = 20;
-    private static final Duration VENTANA       = Duration.ofMinutes(15);
+    private static final int MAX_INTENTOS_USUARIO = 5;
+    private static final int MAX_INTENTOS_IP      = 20;
+    private static final Duration VENTANA         = Duration.ofMinutes(15);
 
     // Bounded caches with automatic eviction after 15 minutes to prevent memory leaks
-    private final Cache<String, Deque<Long>> intentosEmail = Caffeine.newBuilder()
+    private final Cache<String, Deque<Long>> intentosUsuario = Caffeine.newBuilder()
             .expireAfterWrite(15, TimeUnit.MINUTES)
             .maximumSize(5000)
             .build();
@@ -27,12 +27,12 @@ public class LoginRateLimiter {
             .maximumSize(5000)
             .build();
 
-    public boolean bloqueado(String email) {
-        return estaBloqueado(intentosEmail, normalizar(email), MAX_INTENTOS_EMAIL);
+    public boolean bloqueado(String username) {
+        return estaBloqueado(intentosUsuario, normalizar(username), MAX_INTENTOS_USUARIO);
     }
 
-    public boolean bloqueado(String email, String ip) {
-        if (estaBloqueado(intentosEmail, normalizar(email), MAX_INTENTOS_EMAIL)) {
+    public boolean bloqueado(String username, String ip) {
+        if (estaBloqueado(intentosUsuario, normalizar(username), MAX_INTENTOS_USUARIO)) {
             return true;
         }
         if (ip != null && !ip.isBlank() && estaBloqueado(intentosIp, ip.trim(), MAX_INTENTOS_IP)) {
@@ -41,20 +41,20 @@ public class LoginRateLimiter {
         return false;
     }
 
-    public void registrarFallo(String email) {
-        registrarEnCache(intentosEmail, normalizar(email), MAX_INTENTOS_EMAIL);
+    public void registrarFallo(String username) {
+        registrarEnCache(intentosUsuario, normalizar(username), MAX_INTENTOS_USUARIO);
     }
 
-    public void registrarFallo(String email, String ip) {
-        registrarFallo(email);
+    public void registrarFallo(String username, String ip) {
+        registrarFallo(username);
         if (ip != null && !ip.isBlank()) {
             registrarEnCache(intentosIp, ip.trim(), MAX_INTENTOS_IP);
         }
     }
 
-    public void limpiar(String email) {
-        if (email != null) {
-            intentosEmail.invalidate(normalizar(email));
+    public void limpiar(String username) {
+        if (username != null) {
+            intentosUsuario.invalidate(normalizar(username));
         }
     }
 
@@ -85,7 +85,7 @@ public class LoginRateLimiter {
         }
     }
 
-    private String normalizar(String email) {
-        return email == null ? "" : email.toLowerCase().trim();
+    private String normalizar(String username) {
+        return username == null ? "" : username.toLowerCase().trim();
     }
 }

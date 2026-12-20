@@ -51,7 +51,7 @@ class PaginacionBusquedaTest {
 
         Usuario usuario = usuarioRepo.save(Usuario.builder()
                 .nombre("Paginación Test")
-                .email(sufijo + "@auditoria.test")
+                .username("user_" + sufijo)
                 .password("$2a$12$abcdefghijklmnopqrstuv")
                 .rol(Usuario.Rol.ADMIN)
                 .activo(true)

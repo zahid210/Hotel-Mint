@@ -40,9 +40,9 @@ public class UsuarioService {
 
     // ── Crear usuario ────────────────────────────────────────
     public UsuarioResponseDTO crear(UsuarioRequestDTO dto) {
-        String email = normalizarEmail(dto.email());
-        if (repo.findByEmail(email).isPresent()) {
-            throw new IllegalArgumentException("El email ya está registrado.");
+        String username = normalizarUsername(dto.username());
+        if (repo.findByUsername(username).isPresent()) {
+            throw new IllegalArgumentException("El nombre de usuario ya está registrado.");
         }
         PasswordPolicy.validar(dto.password());
 
@@ -50,14 +50,14 @@ public class UsuarioService {
 
         Usuario nuevo = repo.save(Usuario.builder()
                 .nombre(dto.nombre().trim())
-                .email(email)
+                .username(username)
                 .password(encoder.encode(dto.password()))
                 .rol(rol)
                 .activo(true)
                 .build());
 
         auditoriaService.registrar("CREAR_USUARIO", "Usuario", nuevo.getId(),
-                "Usuario " + nuevo.getEmail() + " creado con rol " + nuevo.getRol());
+                "Usuario " + nuevo.getUsername() + " creado con rol " + nuevo.getRol());
 
         return UsuarioResponseDTO.from(nuevo);
     }
@@ -68,7 +68,7 @@ public class UsuarioService {
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
         Rol rolAnterior = u.getRol();
-        String emailAnterior = u.getEmail();
+        String usernameAnterior = u.getUsername();
         boolean activoAnterior = Boolean.TRUE.equals(u.getActivo());
 
         // Proteger al último administrador activo de quedar desactivado o degradado
@@ -83,14 +83,14 @@ public class UsuarioService {
             }
         }
 
-        // Email único (excepto si no cambia)
-        if (dto.email() != null) {
-            String nuevoEmail = normalizarEmail(dto.email());
-            if (!nuevoEmail.equalsIgnoreCase(emailAnterior)) {
-                if (repo.findByEmail(nuevoEmail).isPresent()) {
-                    throw new IllegalArgumentException("El email ya está registrado.");
+        // Usuario único (excepto si no cambia)
+        if (dto.username() != null) {
+            String nuevoUsername = normalizarUsername(dto.username());
+            if (!nuevoUsername.equalsIgnoreCase(usernameAnterior)) {
+                if (repo.findByUsername(nuevoUsername).isPresent()) {
+                    throw new IllegalArgumentException("El nombre de usuario ya está registrado.");
                 }
-                u.setEmail(nuevoEmail);
+                u.setUsername(nuevoUsername);
             }
         }
 
@@ -100,16 +100,16 @@ public class UsuarioService {
 
         Usuario guardado = repo.save(u);
 
-        // Revoca sesiones activas si se desactivó la cuenta o cambió email/rol
+        // Revoca sesiones activas si se desactivó la cuenta o cambió usuario/rol
         boolean requiereRevocacion = !Boolean.TRUE.equals(guardado.getActivo())
-                || !guardado.getEmail().equalsIgnoreCase(emailAnterior)
+                || !guardado.getUsername().equalsIgnoreCase(usernameAnterior)
                 || guardado.getRol() != rolAnterior;
         if (requiereRevocacion) {
             sesionRepo.revocarTodasPorUsuario(guardado.getId(), LocalDateTime.now(clock));
         }
 
         auditoriaService.registrar("ACTUALIZAR_USUARIO", "Usuario", guardado.getId(),
-                "Usuario " + guardado.getEmail() + " actualizado: rol=" + guardado.getRol() + ", activo=" + guardado.getActivo());
+                "Usuario " + guardado.getUsername() + " actualizado: rol=" + guardado.getRol() + ", activo=" + guardado.getActivo());
         return UsuarioResponseDTO.from(guardado);
     }
 
@@ -123,12 +123,12 @@ public class UsuarioService {
         // Revoca todas las sesiones existentes tras cambio de contraseña
         sesionRepo.revocarTodasPorUsuario(guardado.getId(), LocalDateTime.now(clock));
         auditoriaService.registrar("RESET_PASSWORD", "Usuario", guardado.getId(),
-                "Contraseña restablecida y sesiones revocadas para usuario " + guardado.getEmail());
+                "Contraseña restablecida y sesiones revocadas para usuario " + guardado.getUsername());
         return UsuarioResponseDTO.from(guardado);
     }
 
-    private static String normalizarEmail(String email) {
-        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    private static String normalizarUsername(String username) {
+        return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
     }
 
     private Rol parseRol(String valor) {

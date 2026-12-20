@@ -47,7 +47,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 SesionUsuario sesion = sesionRepo.findWithUsuarioById(data.sessionId()).orElse(null);
                 boolean sesionValida = sesion != null
                         && sesion.estaActiva(LocalDateTime.now(clock))
-                        && sesion.getUsuario().getEmail().equalsIgnoreCase(data.email());
+                        && sesion.getUsuario().getUsername().equalsIgnoreCase(data.username());
 
                 if (!sesionValida) {
                     if (!esEndpointAutenticacion(request)) {
@@ -71,7 +71,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         // Reutiliza el Usuario ya cargado por findWithUsuarioById,
                         // evitando una segunda consulta SQL en cada petición.
                         UserDetails userDetails = new User(
-                                usuario.getEmail(),
+                                usuario.getUsername(),
                                 usuario.getPassword(),
                                 true,
                                 true,

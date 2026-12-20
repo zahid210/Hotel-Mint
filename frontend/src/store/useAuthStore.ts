@@ -1,12 +1,12 @@
 import { create } from 'zustand'
 
 interface AuthState {
-    email:   string | null
-    nombre:  string | null
-    rol:     string | null
-    isAuth:  boolean
+    username: string | null
+    nombre:   string | null
+    rol:      string | null
+    isAuth:   boolean
 
-    setAuth: (email: string, nombre: string, rol: string) => void
+    setAuth: (username: string, nombre: string, rol: string) => void
     logout:  () => void
 }
 
@@ -16,14 +16,14 @@ interface AuthState {
  * Al recargar la página, PrivateRoute restaura la sesión con /auth/refresh.
  */
 export const useAuthStore = create<AuthState>()((set) => ({
-    email:  null,
-    nombre: null,
-    rol:    null,
-    isAuth: false,
+    username: null,
+    nombre:   null,
+    rol:      null,
+    isAuth:   false,
 
-    setAuth: (email, nombre, rol) =>
-        set({ email, nombre, rol, isAuth: true }),
+    setAuth: (username, nombre, rol) =>
+        set({ username, nombre, rol, isAuth: true }),
 
     logout: () =>
-        set({ email: null, nombre: null, rol: null, isAuth: false }),
+        set({ username: null, nombre: null, rol: null, isAuth: false }),
 }))

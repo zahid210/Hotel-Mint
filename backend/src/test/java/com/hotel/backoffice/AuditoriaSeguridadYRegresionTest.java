@@ -48,10 +48,10 @@ class AuditoriaSeguridadYRegresionTest {
     @Autowired private UsuarioService usuarioService;
 
     private Usuario crearUsuario(Rol rol) {
-        String email = "reg_" + rol.name().toLowerCase() + "_" + System.nanoTime() + "@hotel.test";
+        String username = "reg_" + rol.name().toLowerCase() + "_" + System.nanoTime();
         return usuarioRepo.save(Usuario.builder()
                 .nombre("Reg " + rol.name())
-                .email(email)
+                .username(username)
                 .password(passwordEncoder.encode("SeguraReg2026!Ok"))
                 .rol(rol)
                 .activo(true)
@@ -69,7 +69,7 @@ class AuditoriaSeguridadYRegresionTest {
                         .cookie(xsrf)
                         .header("X-XSRF-TOKEN", xsrf.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + admin.getEmail() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
+                        .content("{\"username\":\"" + admin.getUsername() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -121,7 +121,7 @@ class AuditoriaSeguridadYRegresionTest {
                         .with(csrf())
                         .header("X-Forwarded-For", "a".repeat(80))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + user.getEmail() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
+                        .content("{\"username\":\"" + user.getUsername() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
                 .andExpect(status().isOk());
     }
 
@@ -133,7 +133,7 @@ class AuditoriaSeguridadYRegresionTest {
         MvcResult login = mvc.perform(post("/api/v1/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + user.getEmail() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
+                        .content("{\"username\":\"" + user.getUsername() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
         Cookie refresh1 = login.getResponse().getCookie("refresh_token");
@@ -168,7 +168,7 @@ class AuditoriaSeguridadYRegresionTest {
         MvcResult login = mvc.perform(post("/api/v1/auth/login")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"" + user.getEmail() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
+                        .content("{\"username\":\"" + user.getUsername() + "\",\"password\":\"SeguraReg2026!Ok\"}"))
                 .andExpect(status().isOk())
                 .andReturn();
         Cookie access = login.getResponse().getCookie("access_token");

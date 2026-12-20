@@ -4,18 +4,18 @@ import { LoginPage } from '../LoginPage'
 import { authService } from '@/services/authService'
 
 describe('LoginPage', () => {
-    it('usa placeholder genérico sin exponer el correo del admin (H-33)', () => {
+    it('usa placeholder genérico sin exponer el usuario del admin (H-33)', () => {
         render(<LoginPage onLogin={() => undefined} />)
-        const emailInput = screen.getByLabelText(/correo electrónico/i)
-        expect(emailInput).toHaveAttribute('placeholder', 'usuario@hotel.com')
+        const usernameInput = screen.getByLabelText(/usuario/i)
+        expect(usernameInput).toHaveAttribute('placeholder', 'nombre.usuario')
     })
 
     it('muestra alerta accesible role="alert" si fallan las credenciales (H-25)', async () => {
         const spy = vi.spyOn(authService, 'login').mockRejectedValueOnce(new Error('Credenciales inválidas'))
         render(<LoginPage onLogin={() => undefined} />)
 
-        fireEvent.change(screen.getByLabelText(/correo electrónico/i), {
-            target: { value: 'test@hotel.com' },
+        fireEvent.change(screen.getByLabelText(/usuario/i), {
+            target: { value: 'recep.test' },
         })
         fireEvent.change(screen.getByLabelText(/contraseña/i), {
             target: { value: 'incorrecta' },

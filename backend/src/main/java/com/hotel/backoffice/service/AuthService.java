@@ -42,8 +42,8 @@ public class AuthService {
 
     // ── LOGIN ────────────────────────────────────────────────
     public LoginResult login(LoginRequestDTO dto, String ip, String userAgent) {
-        String email = normalizarEmail(dto.email());
-        if (rateLimiter.bloqueado(email, ip)) {
+        String username = normalizarUsername(dto.username());
+        if (rateLimiter.bloqueado(username, ip)) {
             throw new ThrottledException(
                     "Demasiados intentos fallidos. Intente nuevamente en 15 minutos."
             );
@@ -52,17 +52,17 @@ public class AuthService {
         try {
             // 1. Validar credenciales con Spring Security
             authManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(email, dto.password())
+                    new UsernamePasswordAuthenticationToken(username, dto.password())
             );
         } catch (AuthenticationException e) {
-            rateLimiter.registrarFallo(email, ip);
-            throw new BadCredentialsException("Email o contraseña incorrectos.");
+            rateLimiter.registrarFallo(username, ip);
+            throw new BadCredentialsException("Usuario o contraseña incorrectos.");
         }
 
-        rateLimiter.limpiar(email);
+        rateLimiter.limpiar(username);
 
         // 2. Cargar usuario para armar la respuesta
-        Usuario usuario = repo.findByEmail(email)
+        Usuario usuario = repo.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
         // 3. Crear sesión server-side y emitir access + refresh (rotatorio)
@@ -95,7 +95,7 @@ public class AuthService {
 
         LocalDateTime ahora = LocalDateTime.now(clock);
         if (!sesion.estaActiva(ahora)
-                || !sesion.getUsuario().getEmail().equalsIgnoreCase(data.email())) {
+                || !sesion.getUsuario().getUsername().equalsIgnoreCase(data.username())) {
             throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
         }
 
@@ -105,7 +105,7 @@ public class AuthService {
             sesion.setRevokedAt(ahora);
             sesionRepo.save(sesion);
             auditoriaService.registrar("REUSO_REFRESH_TOKEN", "SesionUsuario", sesion.getId(),
-                    "Reutilización detectada de refresh token para " + sesion.getUsuario().getEmail()
+                    "Reutilización detectada de refresh token para " + sesion.getUsuario().getUsername()
                             + "; sesión revocada.");
             throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
         }
@@ -153,9 +153,9 @@ public class AuthService {
 
     // ── REGISTER (solo ADMIN) ─────────────────────────────────
     public AuthResponseDTO register(RegisterRequestDTO dto) {
-        String email = normalizarEmail(dto.email());
-        if (repo.findByEmail(email).isPresent()) {
-            throw new IllegalArgumentException("El email ya está registrado.");
+        String username = normalizarUsername(dto.username());
+        if (repo.findByUsername(username).isPresent()) {
+            throw new IllegalArgumentException("El nombre de usuario ya está registrado.");
         }
         PasswordPolicy.validar(dto.password());
 
@@ -174,32 +174,32 @@ public class AuthService {
 
         Usuario nuevo = repo.save(Usuario.builder()
                 .nombre(dto.nombre().trim())
-                .email(email)
+                .username(username)
                 .password(encoder.encode(dto.password()))
                 .rol(rol)
                 .activo(true)
                 .build());
 
         auditoriaService.registrar("CREAR_USUARIO", "Usuario", nuevo.getId(),
-                "Usuario " + nuevo.getEmail() + " registrado con rol " + nuevo.getRol());
+                "Usuario " + nuevo.getUsername() + " registrado con rol " + nuevo.getRol());
 
-        return new AuthResponseDTO(nuevo.getEmail(), nuevo.getNombre(), nuevo.getRol().name());
+        return new AuthResponseDTO(nuevo.getUsername(), nuevo.getNombre(), nuevo.getRol().name());
     }
 
     private LoginResult emitirTokens(Usuario usuario, SesionUsuario sesion, UUID refreshJti) {
         String access = tokenProvider.generarAccessToken(
-                usuario.getEmail(), usuario.getRol().name(), usuario.getNombre(), sesion.getId());
+                usuario.getUsername(), usuario.getRol().name(), usuario.getNombre(), sesion.getId());
         String refresh = tokenProvider.generarRefreshToken(
-                usuario.getEmail(), sesion.getId(), refreshJti);
+                usuario.getUsername(), sesion.getId(), refreshJti);
         return new LoginResult(
-                new AuthResponseDTO(usuario.getEmail(), usuario.getNombre(), usuario.getRol().name()),
+                new AuthResponseDTO(usuario.getUsername(), usuario.getNombre(), usuario.getRol().name()),
                 access,
                 refresh
         );
     }
 
-    private static String normalizarEmail(String email) {
-        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    private static String normalizarUsername(String username) {
+        return username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
     }
 
     private static String recortar(String valor, int max) {

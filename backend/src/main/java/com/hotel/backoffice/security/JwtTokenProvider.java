@@ -53,16 +53,16 @@ public class JwtTokenProvider {
         this.clock                = clock != null ? clock : Clock.systemUTC();
     }
 
-    public record AccessTokenData(String email, String rol, String nombre, UUID sessionId) {}
-    public record RefreshTokenData(String email, UUID sessionId, UUID jti) {}
+    public record AccessTokenData(String username, String rol, String nombre, UUID sessionId) {}
+    public record RefreshTokenData(String username, UUID sessionId, UUID jti) {}
 
     // ── Access token (corta duración, cookie HttpOnly) ────────
-    public String generarAccessToken(String email, String rol, String nombre, UUID sessionId) {
+    public String generarAccessToken(String username, String rol, String nombre, UUID sessionId) {
         Instant ahora  = Instant.now(clock);
         Instant expira = ahora.plusMillis(accessExpirationMs);
 
         return Jwts.builder()
-                .subject(email)
+                .subject(username)
                 .id(UUID.randomUUID().toString())
                 .claim("tipo", TIPO_ACCESS)
                 .claim("rol", rol)
@@ -75,12 +75,12 @@ public class JwtTokenProvider {
     }
 
     // ── Refresh token (larga duración, rotatorio) ─────────────
-    public String generarRefreshToken(String email, UUID sessionId, UUID jti) {
+    public String generarRefreshToken(String username, UUID sessionId, UUID jti) {
         Instant ahora  = Instant.now(clock);
         Instant expira = ahora.plusMillis(refreshExpirationMs);
 
         return Jwts.builder()
-                .subject(email)
+                .subject(username)
                 .id(jti.toString())
                 .claim("tipo", TIPO_REFRESH)
                 .claim("sid", sessionId.toString())

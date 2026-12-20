@@ -7,7 +7,7 @@ import java.util.UUID;
 public record UsuarioResponseDTO(
         UUID        id,
         String      nombre,
-        String      email,
+        String      username,
         String      rol,
         Boolean     activo,
         LocalDateTime createdAt
@@ -16,7 +16,7 @@ public record UsuarioResponseDTO(
         return new UsuarioResponseDTO(
                 u.getId(),
                 u.getNombre(),
-                u.getEmail(),
+                u.getUsername(),
                 u.getRol().name(),
                 Boolean.TRUE.equals(u.getActivo()),
                 u.getCreatedAt()

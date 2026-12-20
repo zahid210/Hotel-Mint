@@ -4,7 +4,7 @@ import { api } from './api'
 export interface Usuario {
     id:        string
     nombre:    string
-    email:     string
+    username:  string
     rol:       'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
     activo:    boolean
     createdAt: string
@@ -12,16 +12,16 @@ export interface Usuario {
 
 export interface UsuarioForm {
     nombre:   string
-    email:    string
+    username: string
     password: string
     rol:      Usuario['rol']
 }
 
 export interface UsuarioUpdate {
-    nombre: string
-    email:  string
-    rol:    Usuario['rol']
-    activo: boolean
+    nombre:   string
+    username: string
+    rol:      Usuario['rol']
+    activo:   boolean
 }
 
 export const LABEL_ROL: Record<Usuario['rol'], string> = {

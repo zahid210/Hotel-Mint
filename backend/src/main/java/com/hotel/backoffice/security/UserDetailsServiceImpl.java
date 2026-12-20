@@ -17,15 +17,15 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     private final UsuarioRepository repo;
 
     @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        String normalizado = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
-        Usuario usuario = repo.findByEmail(normalizado)
+    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
+        String normalizado = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
+        Usuario usuario = repo.findByUsername(normalizado)
                 .orElseThrow(() -> new UsernameNotFoundException(
                         "Usuario no encontrado: " + normalizado
                 ));
 
         return new org.springframework.security.core.userdetails.User(
-                usuario.getEmail(),
+                usuario.getUsername(),
                 usuario.getPassword(),
                 Boolean.TRUE.equals(usuario.getActivo()),
                 true,

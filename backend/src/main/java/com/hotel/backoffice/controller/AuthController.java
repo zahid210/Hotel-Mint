@@ -29,7 +29,7 @@ public class AuthController {
     private final UsuarioRepository  usuarioRepo;
     private final AuthCookieService  cookieService;
 
-    public record MeResponse(String email, String nombre, String rol) {}
+    public record MeResponse(String username, String nombre, String rol) {}
 
     @PostMapping("/login")
     public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO dto,
@@ -91,9 +91,9 @@ public class AuthController {
     // Usado como healthcheck autenticado y para revalidar la sesión
     @GetMapping("/me")
     public MeResponse me(Authentication auth) {
-        Usuario u = usuarioRepo.findByEmail(auth.getName())
+        Usuario u = usuarioRepo.findByUsername(auth.getName())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Usuario no encontrado: " + auth.getName()));
-        return new MeResponse(u.getEmail(), u.getNombre(), u.getRol().name());
+        return new MeResponse(u.getUsername(), u.getNombre(), u.getRol().name());
     }
 }

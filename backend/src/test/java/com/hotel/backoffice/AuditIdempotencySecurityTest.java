@@ -81,7 +81,7 @@ class AuditIdempotencySecurityTest {
 
         Usuario admin = usuarioRepo.save(Usuario.builder()
                 .nombre("Admin Unico")
-                .email("admin_unico_" + System.currentTimeMillis() + "@test.com")
+                .username("admin_unico_" + System.currentTimeMillis())
                 .password("PasswordSegura123!")
                 .rol(Rol.ADMIN)
                 .activo(true)
@@ -105,13 +105,13 @@ class AuditIdempotencySecurityTest {
     void rechazaContrasenaCorta() {
         assertThrows(IllegalArgumentException.class, () -> {
             usuarioService.crear(new UsuarioRequestDTO(
-                    "Nuevo", "corto_" + System.currentTimeMillis() + "@test.com", "corta123", "RECEPCIONISTA"
+                    "Nuevo", "corto_" + System.currentTimeMillis(), "corta123", "RECEPCIONISTA"
             ));
         });
 
         Usuario u = usuarioRepo.save(Usuario.builder()
                 .nombre("User")
-                .email("user_" + System.currentTimeMillis() + "@test.com")
+                .username("user_" + System.currentTimeMillis())
                 .password("PasswordSegura123!")
                 .rol(Rol.RECEPCIONISTA)
                 .activo(true)
@@ -124,7 +124,7 @@ class AuditIdempotencySecurityTest {
 
     @Test
     @DisplayName("P2-02: Registra auditoría en cambio de estado de habitación")
-    @WithMockUser(username = "admin_auditor@hotel.com", roles = "ADMIN")
+    @WithMockUser(username = "admin_auditor", roles = "ADMIN")
     void registraAuditoriaEnCambioEstadoHabitacion() {
         Habitacion hab = habitacionRepo.save(Habitacion.builder()
                 .numero("999A")
@@ -147,7 +147,7 @@ class AuditIdempotencySecurityTest {
         assertNotNull(log);
         assertEquals("Habitacion", log.getEntidad());
         assertEquals(hab.getId().toString(), log.getEntidadId());
-        assertEquals("admin_auditor@hotel.com", log.getActor());
+        assertEquals("admin_auditor", log.getActor());
     }
 
     @Test
@@ -169,21 +169,21 @@ class AuditIdempotencySecurityTest {
     }
 
     @Test
-    @DisplayName("P2-01: Rate limiter bloquea tras 5 intentos para email y 20 para IP")
+    @DisplayName("P2-01: Rate limiter bloquea tras 5 intentos para usuario y 20 para IP")
     void rateLimiterBloqueo() {
-        String email = "ataque_" + System.currentTimeMillis() + "@test.com";
+        String username = "ataque_" + System.currentTimeMillis();
         String ip = "192.168.1.100";
 
         for (int i = 0; i < 4; i++) {
-            rateLimiter.registrarFallo(email, ip);
-            assertFalse(rateLimiter.bloqueado(email, ip));
+            rateLimiter.registrarFallo(username, ip);
+            assertFalse(rateLimiter.bloqueado(username, ip));
         }
 
-        rateLimiter.registrarFallo(email, ip); // 5to fallo
-        assertTrue(rateLimiter.bloqueado(email, ip));
+        rateLimiter.registrarFallo(username, ip); // 5to fallo
+        assertTrue(rateLimiter.bloqueado(username, ip));
 
-        rateLimiter.limpiar(email);
-        assertFalse(rateLimiter.bloqueado(email, ip));
+        rateLimiter.limpiar(username);
+        assertFalse(rateLimiter.bloqueado(username, ip));
     }
 
     @Test

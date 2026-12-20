@@ -67,7 +67,7 @@ class PagoFlujoTest {
 
         Usuario user = usuarioRepo.save(Usuario.builder()
                 .nombre("Recepcionista")
-                .email("recep" + System.currentTimeMillis() + "@hotel.com")
+                .username("recep_" + System.currentTimeMillis())
                 .password("PasswordSegura123!")
                 .rol(Rol.RECEPCIONISTA)
                 .activo(true)
@@ -87,7 +87,7 @@ class PagoFlujoTest {
 
     @Test
     @DisplayName("P2-09: Registra pago parcial y pago total cerrando la cuenta")
-    @WithMockUser(username = "recep_test@hotel.com", roles = "RECEPCIONISTA")
+    @WithMockUser(username = "recep_test", roles = "RECEPCIONISTA")
     void flujoCompletoPagosYCuenta() {
         Reserva reserva = crearReservaDemo();
         BigDecimal totalEstancia = reserva.calcularTotalEstancia(); // 2 noches x 100 = 200
