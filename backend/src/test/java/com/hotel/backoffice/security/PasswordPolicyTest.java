@@ -9,16 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class PasswordPolicyTest {
 
     @Test
-    @DisplayName("Acepta una contraseña de 12+ con mayúscula, minúscula, número y símbolo")
+    @DisplayName("Acepta una contraseña de 6+ con mayúscula, minúscula, número y símbolo")
     void aceptaPasswordCumpliendoPolitica() {
         assertDoesNotThrow(() -> PasswordPolicy.validar("Hotel2026!Seguro"));
+        assertDoesNotThrow(() -> PasswordPolicy.validar("Ab1!xy"));
     }
 
     @Test
-    @DisplayName("Rechaza contraseñas de menos de 12 caracteres")
+    @DisplayName("Rechaza contraseñas de menos de 6 caracteres")
     void rechazaLongitudInsuficiente() {
         assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("Corta1!"));
+                () -> PasswordPolicy.validar("Ab1!x"));
     }
 
     @Test

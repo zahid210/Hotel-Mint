@@ -417,7 +417,7 @@ function FormUsuario({
             {(mostrarPassword || soloPassword) && (
                 <div>
                     <label className="t-label" htmlFor="us-pass">
-                        Contraseña nueva * (mín. 12, mayúscula, minúscula, número y símbolo)
+                        Contraseña nueva * (mín. 6, mayúscula, minúscula, número y símbolo)
                     </label>
                     <input
                         id="us-pass"

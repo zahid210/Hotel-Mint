@@ -6,13 +6,13 @@ import java.util.Set;
 /**
  * Política de contraseñas del back-office.
  *
- * <p>Requisitos: mínimo 12 caracteres, al menos una mayúscula, una minúscula,
+ * <p>Requisitos: mínimo 6 caracteres, al menos una mayúscula, una minúscula,
  * un dígito y un símbolo; se rechazan contraseñas comunes y secuencias
  * triviales. No se almacena historial de contraseñas en esta versión.</p>
  */
 public final class PasswordPolicy {
 
-    private static final int MIN_LONGITUD = 12;
+    private static final int MIN_LONGITUD = 6;
 
     private static final Set<String> COMUNES = Set.of(
             "password", "password123", "password1234", "contrasena",

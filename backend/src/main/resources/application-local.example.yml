@@ -29,5 +29,5 @@ app:
   admin:
     username: admin
     nombre:   Zahid Matos
-    # Debe cumplir PasswordPolicy (mín. 12 chars, mayúscula, minúscula, número y símbolo)
+    # Debe cumplir PasswordPolicy (mín. 6 chars, mayúscula, minúscula, número y símbolo)
     password: AdminLocal2026!Seguro

@@ -101,11 +101,11 @@ class AuditIdempotencySecurityTest {
     }
 
     @Test
-    @DisplayName("P2-06: Rechaza contraseñas con menos de 12 caracteres")
+    @DisplayName("P2-06: Rechaza contraseñas con menos de 6 caracteres")
     void rechazaContrasenaCorta() {
         assertThrows(IllegalArgumentException.class, () -> {
             usuarioService.crear(new UsuarioRequestDTO(
-                    "Nuevo", "corto_" + System.currentTimeMillis(), "corta123", "RECEPCIONISTA"
+                    "Nuevo", "corto_" + System.currentTimeMillis(), "Ab1!x", "RECEPCIONISTA"
             ));
         });
 
