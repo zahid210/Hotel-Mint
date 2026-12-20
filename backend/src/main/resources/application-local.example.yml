@@ -6,7 +6,7 @@
 #   cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=local
 spring:
   datasource:
-    url: jdbc:mariadb://localhost:3306/hotel_bahia
+    url: jdbc:mariadb://localhost:3306/hotel_mint
     username: hotel
     password: CambiaEstaClaveLocal2026!
     driver-class-name: org.mariadb.jdbc.Driver
@@ -22,12 +22,12 @@ spring:
 
 app:
   jwt:
-    secret: local-dev-secret-key-for-hotel-bahia-not-for-production-use-only-32chars!!
+    secret: local-dev-secret-key-for-hotel-mint-not-for-production-use-only-32chars!!
     expiration-ms: 900000
     refresh-expiration-ms: 604800000
     cookie-secure: false
   admin:
     username: admin
     nombre:   Zahid Matos
-    # Debe cumplir PasswordPolicy (mín. 6 chars, mayúscula, minúscula, número y símbolo)
+    # Mínimo 6 caracteres, sin espacios
     password: AdminLocal2026!Seguro

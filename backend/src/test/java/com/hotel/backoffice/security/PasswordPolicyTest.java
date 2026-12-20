@@ -9,36 +9,33 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class PasswordPolicyTest {
 
     @Test
-    @DisplayName("Acepta una contraseña de 6+ con mayúscula, minúscula, número y símbolo")
+    @DisplayName("Acepta contraseñas de 6 a 72 caracteres sin espacios")
     void aceptaPasswordCumpliendoPolitica() {
+        assertDoesNotThrow(() -> PasswordPolicy.validar("admin123"));
+        assertDoesNotThrow(() -> PasswordPolicy.validar("123456"));
         assertDoesNotThrow(() -> PasswordPolicy.validar("Hotel2026!Seguro"));
-        assertDoesNotThrow(() -> PasswordPolicy.validar("Ab1!xy"));
     }
 
     @Test
     @DisplayName("Rechaza contraseñas de menos de 6 caracteres")
     void rechazaLongitudInsuficiente() {
         assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("Ab1!x"));
+                () -> PasswordPolicy.validar("12345"));
+        assertThrows(IllegalArgumentException.class,
+                () -> PasswordPolicy.validar(null));
     }
 
     @Test
-    @DisplayName("Rechaza contraseñas sin mayúscula, número o símbolo")
-    void rechazaFaltaDeComplejidad() {
+    @DisplayName("Rechaza contraseñas de más de 72 caracteres")
+    void rechazaLongitudExcesiva() {
         assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("sololetrasmin"));
-        assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("SinNumerooSsimbolo"));
-        assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("SinSimbolo12345"));
+                () -> PasswordPolicy.validar("a".repeat(73)));
     }
 
     @Test
-    @DisplayName("Rechaza contraseñas comunes o predecibles")
-    void rechazaPasswordComun() {
+    @DisplayName("Rechaza contraseñas con espacios")
+    void rechazaEspacios() {
         assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("Password123!"));
-        assertThrows(IllegalArgumentException.class,
-                () -> PasswordPolicy.validar("Qwerty2026!Ab"));
+                () -> PasswordPolicy.validar("admin 123"));
     }
 }

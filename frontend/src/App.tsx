@@ -180,7 +180,7 @@ export default function App() {
             <div className="px-5 pt-6 pb-5">
               <div>
                 <div className="text-[13px] font-semibold tracking-tight text-ink leading-tight">
-                  Hotel Bahía
+                  Hotel Mint
                 </div>
                 <div className="text-[11px] text-gray-400 font-medium">
                   Back-office

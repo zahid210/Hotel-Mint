@@ -60,7 +60,7 @@ export function LoginPage({ onLogin }: Props) {
                 {/* Logo y título */}
                 <div className="mb-8 text-center">
                     <h1 className="text-[22px] font-semibold tracking-tight text-ink">
-                        Hotel Bahía
+                        Hotel Mint
                     </h1>
                     <p className="text-[13px] text-gray-500 mt-1">
                         Panel de recepción
@@ -141,7 +141,7 @@ export function LoginPage({ onLogin }: Props) {
                 </div>
 
                 <p className="text-center text-[11px] text-gray-400 mt-6">
-                    © {new Date().getFullYear()} Hotel Bahía
+                    © {new Date().getFullYear()} Hotel Mint
                 </p>
             </div>
         </div>

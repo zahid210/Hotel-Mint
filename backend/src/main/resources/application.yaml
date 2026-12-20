@@ -2,7 +2,7 @@ spring:
   config:
     import: optional:file:../.env[.properties],optional:file:.env[.properties]
   datasource:
-    url:      ${DATABASE_URL:jdbc:mariadb://localhost:3306/hotel_bahia}
+    url:      ${DATABASE_URL:jdbc:mariadb://localhost:3306/hotel_mint}
     username: ${DATABASE_USERNAME:hotel}
     password: ${DATABASE_PASSWORD:}
     driver-class-name: org.mariadb.jdbc.Driver
