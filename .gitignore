@@ -11,6 +11,9 @@ Thumbs.db
 # === Documentación / Reportes Markdown (no subir .md) ===
 *.md
 
+# === Entorno ===
+.env
+
 # === Backend ===
 backend/target/
 backend/*.class
@@ -27,11 +30,6 @@ frontend/.env.local
 frontend/.env.development
 frontend/.env.development.local
 frontend/.env.test.local
-
-# === Docker ===
-pgdata/
-dbdata/
-.env
 
 # === Certificados, Backups y Scripts locales ===
 certs/

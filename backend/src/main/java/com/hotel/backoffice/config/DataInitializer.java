@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Component
-@Profile({"local", "docker"})
+@Profile("!test")
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
 
@@ -141,7 +141,7 @@ public class DataInitializer implements CommandLineRunner {
 
         if (adminPassword == null || adminPassword.isBlank()) {
             log.warn("No se creó el usuario administrador inicial: "
-                    + "define APP_ADMIN_PASSWORD (perfil local/docker).");
+                    + "define APP_ADMIN_PASSWORD en el entorno o en application-local.yml.");
         } else {
             try {
                 com.hotel.backoffice.security.PasswordPolicy.validar(adminPassword);
