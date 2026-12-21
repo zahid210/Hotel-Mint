@@ -11,6 +11,7 @@ import {
 } from '@/services/habitacionService'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
+import { IconBed } from '@/components/Icons'
 
 type FiltroTipo = 'TODAS' | TipoHabitacion
 
@@ -259,7 +260,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                     </div>
                 ) : filtradas.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
-                        <div className="text-3xl opacity-10">○</div>
+                        <IconBed className="w-7 h-7 opacity-25" />
                         <div className="text-[13px]">No hay habitaciones</div>
                     </div>
                 ) : (

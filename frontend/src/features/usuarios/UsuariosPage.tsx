@@ -3,6 +3,7 @@ import { validarPassword } from '@/lib/password'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ErrorBanner, ToolbarActions } from '@/components/ui'
+import { IconUsers } from '@/components/Icons'
 import {
     usuarioService,
     Usuario,
@@ -224,7 +225,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                     </div>
                 ) : filtrados.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
-                        <div className="text-3xl opacity-10">○</div>
+                        <IconUsers className="w-7 h-7 opacity-25" />
                         <div className="text-[13px]">No hay usuarios</div>
                     </div>
                 ) : (

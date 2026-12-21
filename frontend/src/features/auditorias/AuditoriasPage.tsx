@@ -3,6 +3,7 @@ import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatFechaHora } from '@/lib/format'
 import { auditoriaService, type AuditoriaRegistro } from '@/services/auditoriaService'
 import { ErrorBanner, RefreshButton } from '@/components/ui'
+import { IconShieldCheck } from '@/components/Icons'
 
 const PAGE_SIZE = 20
 
@@ -119,7 +120,7 @@ export function AuditoriasPage({ activa = true }: Props) {
                     </div>
                 ) : registros.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
-                        <div className="text-3xl opacity-10">○</div>
+                        <IconShieldCheck className="w-7 h-7 opacity-25" />
                         <div className="text-[13px]">Sin registros de auditoría</div>
                     </div>
                 ) : (

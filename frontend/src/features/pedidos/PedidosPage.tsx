@@ -3,6 +3,7 @@ import { formatSoles, formatFechaHora, normalizarTexto } from '@/lib/format'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
+import { IconBell } from '@/components/Icons'
 import { pedidoService, type Pedido, type PedidoStats, LABEL_ESTADO, type ItemPedido } from '@/services/pedidoService'
 import { menuService, type MenuItem } from '@/services/menuService'
 import { reservaService, type Reserva } from '@/services/reservaService'
@@ -312,7 +313,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                     </div>
                 ) : pedidos.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
-                        <div className="text-3xl opacity-10">○</div>
+                        <IconBell className="w-7 h-7 opacity-25" />
                         <div className="text-[13px]">No hay pedidos</div>
                         {busquedaAplicada && (
                             <button
@@ -470,7 +471,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                             aria-label="Buscar producto"
                             className="t-input mb-2.5"
                         />
-                        <div className="max-h-48 overflow-y-auto rounded-2xl border border-gray-200/60 divide-y divide-gray-100/80">
+                        <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-200/60 divide-y divide-gray-100/80">
                             {menuFiltrado.length === 0 ? (
                                 <div className="p-4 text-[12px] text-gray-400 text-center">
                                     Sin productos disponibles

@@ -45,5 +45,5 @@ export function PrivateRoute({ children, onLogin }: Props) {
         return <LoginPage onLogin={onLogin} />
     }
 
-    return <>{children}</>
+    return <div className="animate-fadeIn">{children}</div>
 }

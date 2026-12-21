@@ -130,10 +130,16 @@ body {
     border: 1px solid rgb(var(--border));
     box-shadow: var(--shadow);
   }
+  .t-card-hover {
+    @apply transition-[background-color,border-color,box-shadow] duration-200 ease-out;
+  }
+  .t-card-hover:hover {
+    background-color: rgb(var(--surface-hover));
+  }
 
   /* ── Input ────────────────────────────────────────────── */
   .t-input {
-    @apply w-full rounded-md px-3 py-2 text-[13px] transition-[border-color,box-shadow] duration-150;
+    @apply w-full rounded-md px-3 py-2 text-[13px] transition-[border-color,box-shadow] duration-200 ease-out;
     background-color: rgb(var(--field));
     border: 1px solid rgb(var(--border));
     color: rgb(var(--ink));
@@ -167,7 +173,7 @@ body {
   }
   .t-seg-btn {
     @apply cursor-pointer rounded-md px-3 py-1 text-[12px] font-medium
-           text-gray-500 transition-[background-color,color,box-shadow] duration-150;
+           text-gray-500 transition-[background-color,color,box-shadow] duration-200 ease-out;
   }
   .t-seg-btn:hover { @apply text-gray-900; }
   .t-seg-btn--active {
@@ -183,7 +189,7 @@ body {
   .t-btn-ghost {
     @apply inline-flex items-center justify-center gap-1.5
            rounded-md px-3.5 py-1.5 text-[13px] font-medium
-           transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150
+           transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-200 ease-out
            active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
   }
 
@@ -272,3 +278,88 @@ body {
 .dark .border-blue-200, .dark .border-blue-200\/60 { border-color: rgba(59, 130, 246, 0.30); }
 .dark .border-violet-200, .dark .border-violet-300\/60 { border-color: rgba(139, 92, 246, 0.30); }
 .dark .border-purple-200 { border-color: rgba(168, 85, 247, 0.30); }
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cardEnterFromLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cardExitRight {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes cardEnterFromRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes cardExitLeft {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+
+.animate-card-reveal {
+  animation: cardReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-enter-from-left {
+  animation: cardEnterFromLeft 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-exit-right {
+  animation: cardExitRight 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-enter-from-right {
+  animation: cardEnterFromRight 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-exit-left {
+  animation: cardExitLeft 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

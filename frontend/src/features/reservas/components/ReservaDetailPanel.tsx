@@ -187,8 +187,7 @@ export function ReservaDetailPanel({
             <div className="flex-1 overflow-y-auto overscroll-contain pb-4">
 
                 <div className="px-5 pt-4 pb-2">
-                    <span className={`inline-flex items-center px-2.5 py-1
-                            rounded-full text-xs font-medium border ${cfg.cls}`}>
+                    <span className={`t-badge ${cfg.cls}`}>
                         {cfg.label}
                     </span>
                 </div>
@@ -265,7 +264,7 @@ export function ReservaDetailPanel({
                 {horasExtra > 0 && (
                     <>
                         <div className="mx-5 my-3 p-3.5 bg-orange-50/70 border
-                    border-orange-200/70 rounded-2xl">
+                    border-orange-200/70 rounded-lg">
                             <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-700 mb-2">
                                 <IconAlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
                                 Día(s) adicional(es) — superó medianoche
@@ -299,7 +298,7 @@ export function ReservaDetailPanel({
                 )}
 
                 {/* ── Resumen económico + pagos ─────────────────────────── */}
-                <div className="mx-5 my-3 p-3.5 bg-fog/70 rounded-2xl border border-gray-200/60">
+                <div className="mx-5 my-3 p-3.5 bg-fog/70 rounded-lg border border-gray-200/60">
                     <div className="space-y-1">
                         <Campo
                             label={`${reserva.noches ?? 1} noche${Number(reserva.noches) > 1 ? 's' : ''} × ${formatSoles(Number(reserva.precioNoche))}`}
@@ -372,7 +371,7 @@ export function ReservaDetailPanel({
                             </button>
 
                             {confirmandoCancelacion ? (
-                                <div className="p-3 bg-red-50/70 border border-red-200/70 rounded-2xl">
+                                <div className="p-3 bg-red-50/70 border border-red-200/70 rounded-lg animate-fadeIn">
                                     <p className="text-xs text-red-700 mb-2.5 leading-relaxed">
                                         ¿Confirmar cancelación? No se puede deshacer.
                                     </p>
@@ -381,9 +380,9 @@ export function ReservaDetailPanel({
                                             type="button"
                                             onClick={() => void handleCancelar()}
                                             disabled={isBusy}
-                                            className="flex-1 py-1.5 bg-red-500 text-white text-xs
-                                 font-medium rounded-full hover:bg-red-600
-                                 disabled:opacity-50 transition-colors"
+                                            className="flex-1 py-1.5 bg-red-600 text-white text-xs
+                                 font-medium rounded-md hover:bg-red-700
+                                 disabled:opacity-50 transition-colors duration-200"
                                         >
                                             Sí, cancelar
                                         </button>
@@ -392,7 +391,7 @@ export function ReservaDetailPanel({
                                             onClick={() => setConfirmandoCancelacion(false)}
                                             className="flex-1 py-1.5 border border-gray-200
                                  text-gray-600 text-xs font-medium
-                                 rounded-full hover:bg-gray-50"
+                                 rounded-md hover:bg-gray-100 transition-colors duration-200"
                                         >
                                             No
                                         </button>
@@ -406,8 +405,8 @@ export function ReservaDetailPanel({
                                         setConfirmandoCancelacion(true)
                                     }}
                                     className="w-full py-2 border border-gray-200 text-gray-500
-                             text-xs font-medium rounded-full hover:bg-gray-50
-                             hover:text-red-500 hover:border-red-200 transition-colors"
+                             text-xs font-medium rounded-md hover:bg-gray-50
+                             hover:text-red-500 hover:border-red-200 transition-colors duration-200"
                                 >
                                     Cancelar reserva
                                 </button>
@@ -444,15 +443,9 @@ export function ReservaDetailPanel({
                                 type="button"
                                 onClick={handleCheckOutClick}
                                 disabled={isBusy}
-                                className={[
-                                    'w-full py-2.5 text-sm font-medium rounded-full',
-                                    'disabled:opacity-50 transition-all duration-150',
-                                    'flex items-center justify-center gap-2',
-                                    'active:scale-[0.98]',
-                                    excedida
-                                        ? 'bg-amber-500 text-white hover:bg-amber-600'
-                                        : 't-btn-primary py-2.5',
-                                ].join(' ')}
+                                className={excedida
+                                    ? 't-btn w-full py-2.5 bg-amber-500 text-white hover:bg-amber-600'
+                                    : 't-btn-primary w-full py-2.5'}
                             >
                                 {isBusy
                                     ? <><span className={spinnerCls} /> Procesando...</>
@@ -464,15 +457,16 @@ export function ReservaDetailPanel({
                     )}
 
                     {reserva.estado === 'CHECKOUT' && (
-                        <div className="w-full py-2.5 text-center text-[11px] text-gray-400
-                            bg-fog/60 rounded-full border border-gray-200/60">
-                            Estancia completada ✓
+                        <div className="w-full py-2.5 inline-flex items-center justify-center gap-1.5 text-[11px] text-gray-400
+                            bg-fog/60 rounded-md border border-gray-200/60">
+                            <IconCheck className="w-3.5 h-3.5 text-emerald-500" />
+                            Estancia completada
                         </div>
                     )}
 
                     {reserva.estado === 'CANCELADA' && (
                         <div className="w-full py-2.5 text-center text-[11px] text-gray-400
-                            bg-fog/60 rounded-full border border-gray-200/60">
+                            bg-fog/60 rounded-md border border-gray-200/60">
                             Reserva cancelada
                         </div>
                     )}

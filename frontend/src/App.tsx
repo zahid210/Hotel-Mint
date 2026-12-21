@@ -68,6 +68,12 @@ const TITULOS: Record<Pagina, string> = {
     auditorias:   'Auditoría',
 }
 
+const LABEL_ROL: Record<Rol, string> = {
+    ADMIN:         'Administrador',
+    RECEPCIONISTA: 'Recepcionista',
+    LIMPIEZA:      'Limpieza',
+}
+
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard',    icon: IconDashboard,   label: 'Dashboard',    roles: ['RECEPCIONISTA'] },
   { id: 'reservas',     icon: IconCalendar,    label: 'Reservas',     roles: ['RECEPCIONISTA'] },
@@ -100,6 +106,7 @@ export default function App() {
   const [versionReservas, setVersionReservas] = useState(0)
 
   const timerToast = useRef<number | undefined>(undefined)
+  const prevAuthRef = useRef(isAuth)
 
   const mostrarMensaje = useCallback((texto: string) => {
     setMensaje(texto)
@@ -139,18 +146,22 @@ export default function App() {
       // Aunque falle la red, se limpia el estado local.
     } finally {
       setVisitadas(new Set())
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      }
       logout()
     }
   }, [logout])
 
-  const rolEfectivo = (rol ?? 'ADMIN') as Rol
-  const paginaEfectiva: Pagina = NAV_ITEMS
-      .some(item => item.id === pagina && item.roles.includes(rolEfectivo))
-      ? pagina
-      : (NAV_ITEMS.find(item => item.roles.includes(rolEfectivo))?.id ?? 'dashboard')
+  const rolEfectivo = rol as Rol | null
+  const paginaEfectiva: Pagina = rolEfectivo
+      ? (NAV_ITEMS.some(item => item.id === pagina && item.roles.includes(rolEfectivo))
+          ? pagina
+          : (NAV_ITEMS.find(item => item.roles.includes(rolEfectivo))?.id ?? 'dashboard'))
+      : pagina
 
   useEffect(() => {
-    if (!isAuth) {
+    if (!isAuth || !rolEfectivo) {
       setVisitadas(prev => (prev.size === 0 ? prev : new Set()))
       return
     }
@@ -160,14 +171,22 @@ export default function App() {
       siguiente.add(paginaEfectiva)
       return siguiente
     })
-  }, [isAuth, paginaEfectiva])
+  }, [isAuth, rolEfectivo, paginaEfectiva])
 
   useEffect(() => {
+    const cerroSesion = prevAuthRef.current && !isAuth
+    prevAuthRef.current = isAuth
+    if (!isAuth || !rolEfectivo) {
+      if (cerroSesion && window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      }
+      return
+    }
     const esperado = `#/${paginaEfectiva}`
     if (window.location.hash !== esperado) {
       window.history.replaceState(null, '', esperado)
     }
-  }, [paginaEfectiva])
+  }, [isAuth, rolEfectivo, paginaEfectiva])
 
   const handleNavClick = (id: Pagina) => {
     setPagina(id)
@@ -235,7 +254,7 @@ export default function App() {
                           aria-current={on ? 'page' : undefined}
                           onClick={() => handleNavClick(item.id)}
                           className={`group w-full text-left pl-3 pr-3 py-2 rounded-md text-[13px] mb-0.5
-                               flex items-center gap-2.5 transition-colors duration-150 relative
+                               flex items-center gap-2.5 transition-colors duration-200 ease-out relative
                                ${on
                                   ? 'bg-brand-soft text-brand font-medium'
                                   : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'}`}
@@ -266,8 +285,8 @@ export default function App() {
             <div className="p-4 border-t border-gray-200">
               <div className="min-w-0 mb-3">
                 <div className="text-[12px] font-medium truncate text-ink">{nombre}</div>
-                <div className="text-[11px] text-gray-400 capitalize">
-                  {rol?.toLowerCase()}
+                <div className="text-[11px] text-gray-400">
+                  {rolEfectivo ? LABEL_ROL[rolEfectivo] : ''}
                 </div>
               </div>
               <button
@@ -295,7 +314,10 @@ export default function App() {
                 >
                   <IconMenu className="w-5 h-5" />
                 </button>
-                <h1 className="text-[17px] font-semibold tracking-tight text-ink truncate">
+                <h1
+                    key={paginaEfectiva}
+                    className="text-[17px] font-semibold tracking-tight text-ink truncate animate-fadeIn"
+                >
                   {TITULOS[paginaEfectiva] ?? 'Back-office'}
                 </h1>
               </div>
@@ -315,7 +337,7 @@ export default function App() {
 
             <div className="flex-1 overflow-hidden p-4 lg:p-6">
               {esRecepcionista && montada('dashboard') && (
-                  <div className={paginaEfectiva === 'dashboard' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'dashboard' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <DashboardPage
                         onNuevaReserva={abrirModal}
                         onMensaje={mostrarMensaje}
@@ -325,7 +347,7 @@ export default function App() {
                   </div>
               )}
               {!esAdmin && montada('limpieza') && (
-                  <div className={paginaEfectiva === 'limpieza' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'limpieza' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando limpieza..." />}>
                       <LimpiezaPage
                           onMensaje={mostrarMensaje}
@@ -336,7 +358,7 @@ export default function App() {
                   </div>
               )}
               {esRecepcionista && montada('reservas') && (
-                  <div className={paginaEfectiva === 'reservas' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'reservas' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <ReservasPage
                         onNuevaReserva={abrirModal}
                         onMensaje={mostrarMensaje}
@@ -346,7 +368,7 @@ export default function App() {
                   </div>
               )}
               {esRecepcionista && montada('pedidos') && (
-                  <div className={paginaEfectiva === 'pedidos' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'pedidos' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando pedidos..." />}>
                       <PedidosPage
                           onMensaje={mostrarMensaje}
@@ -356,14 +378,14 @@ export default function App() {
                   </div>
               )}
               {esAdmin && montada('reportes') && (
-                  <div className={paginaEfectiva === 'reportes' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'reportes' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando reportes..." />}>
                       <ReportesPage activa={paginaEfectiva === 'reportes'} />
                     </Suspense>
                   </div>
               )}
               {esAdmin && montada('habitaciones') && (
-                  <div className={paginaEfectiva === 'habitaciones' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'habitaciones' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
                       <HabitacionesPage
                           onMensaje={mostrarMensaje}
@@ -374,7 +396,7 @@ export default function App() {
                   </div>
               )}
               {esAdmin && montada('menu') && (
-                  <div className={paginaEfectiva === 'menu' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'menu' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando tienda..." />}>
                       <MenuPage
                           onMensaje={mostrarMensaje}
@@ -384,7 +406,7 @@ export default function App() {
                   </div>
               )}
               {esAdmin && montada('usuarios') && (
-                  <div className={paginaEfectiva === 'usuarios' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'usuarios' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando usuarios..." />}>
                       <UsuariosPage
                           onMensaje={mostrarMensaje}
@@ -394,7 +416,7 @@ export default function App() {
                   </div>
               )}
               {esAdmin && montada('auditorias') && (
-                  <div className={paginaEfectiva === 'auditorias' ? 'h-full' : 'hidden'}>
+                  <div className={paginaEfectiva === 'auditorias' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando auditoría..." />}>
                       <AuditoriasPage activa={paginaEfectiva === 'auditorias'} />
                     </Suspense>

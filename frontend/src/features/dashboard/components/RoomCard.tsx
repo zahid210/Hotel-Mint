@@ -47,7 +47,7 @@ export const RoomCard = memo(function RoomCard({
 
     const estilos = [
         'relative border p-3.5 rounded-xl select-none text-left overflow-hidden',
-        'transition-[border-color,box-shadow] duration-150 ease-out',
+        'transition-[border-color,box-shadow,transform] duration-200 ease-out',
         bgFinal,
         'shadow-card',
         bordeEstado,
@@ -126,7 +126,7 @@ export const RoomCard = memo(function RoomCard({
                     className="mt-2.5 w-full py-1.5 inline-flex items-center justify-center gap-1
                      text-[11px] font-medium text-brand
                      border border-brand/25 rounded-md bg-white
-                     hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-150
+                     hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-200 ease-out
                      focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
                 >
                     <IconCheck className="w-3 h-3" />

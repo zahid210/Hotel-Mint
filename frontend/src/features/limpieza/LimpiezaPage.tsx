@@ -9,7 +9,7 @@ import {
     type EstadoHabitacion,
 } from '@/services/habitacionService'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
-import { IconCheck, IconArrowRight, IconAlertTriangle } from '@/components/Icons'
+import { IconCheck, IconArrowRight, IconAlertTriangle, IconSparkles } from '@/components/Icons'
 
 type Filtro = 'TODAS' | 'LIMPIEZA' | 'URGENTES' | 'SALIDAS_HOY' | 'MANTENIMIENTO' | 'LIBRE' | 'OCUPADA'
 
@@ -153,8 +153,8 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                     }
                                 }}
                                 className={[
-                                    't-card p-3.5 flex flex-col justify-center transition-[background-color,box-shadow] duration-150',
-                                    'cursor-pointer hover:bg-gray-50',
+                                    't-card t-card-hover p-3.5 flex flex-col justify-center',
+                                    'cursor-pointer',
                                     'focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none',
                                     activo ? 'ring-2 ring-brand' : '',
                                 ].join(' ')}
@@ -184,6 +184,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                         ] as { id: Filtro; label: string }[]).map(f => (
                             <button
                                 key={f.id}
+                                type="button"
                                 onClick={() => setFiltro(f.id)}
                                 className={`t-seg-btn ${filtro === f.id ? 't-seg-btn--active' : ''}`}
                             >
@@ -233,9 +234,10 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                     ) : pisosConHabitaciones.length === 0 ? (
                         <div className="flex flex-col items-center justify-center h-48
                             text-gray-400 gap-2">
-                            <div className="text-4xl opacity-10">▧</div>
+                            <IconSparkles className="w-7 h-7 opacity-25" />
                             <div className="text-[13px]">No hay habitaciones en este estado</div>
                             <button
+                                type="button"
                                 onClick={() => setFiltro('TODAS')}
                                 className="text-apple text-[12px] font-medium hover:underline mt-1"
                             >
@@ -279,7 +281,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
 
                     {pisosConHabitaciones.length > 0 && (
                         <p className="text-[11px] text-gray-300 text-center pb-2">
-                            Botón &ldquo;✓ Lista&rdquo; = habitación limpiada y disponible
+                            Botón &ldquo;Lista&rdquo; = habitación limpiada y disponible
                         </p>
                     )}
                 </div>
@@ -327,7 +329,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
 
     const estilos = [
         'relative border p-3.5 rounded-xl select-none text-left overflow-hidden',
-        'transition-[border-color,box-shadow] duration-150 ease-out',
+        'transition-[border-color,box-shadow] duration-200 ease-out',
         bgFinal,
         'shadow-card',
         bordeEstado,
@@ -407,7 +409,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                         className="w-full py-1.5 inline-flex items-center justify-center gap-1
                          text-[11px] font-medium text-brand
                          border border-brand/25 rounded-md bg-white
-                         hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-150
+                         hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-200 ease-out
                          focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30
                          disabled:opacity-40"
                     >
@@ -443,7 +445,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                         className="w-full py-1.5 inline-flex items-center justify-center gap-1
                          text-[11px] font-medium text-brand
                          border border-brand/25 rounded-md bg-white
-                         hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-150
+                         hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-200 ease-out
                          focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30
                          disabled:opacity-40"
                     >
@@ -480,7 +482,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                     className="mt-2.5 w-full py-1 inline-flex items-center justify-center gap-1
                      text-[10px] font-medium text-gray-500
                      border border-gray-200/80 rounded-md bg-white/80
-                     hover:text-brand hover:border-brand/25 active:scale-[0.98] transition-[color,border-color,transform] duration-150
+                     hover:text-brand hover:border-brand/25 active:scale-[0.98] transition-[color,border-color,transform] duration-200 ease-out
                      disabled:opacity-40"
                 >
                     <IconArrowRight className="w-3 h-3" />

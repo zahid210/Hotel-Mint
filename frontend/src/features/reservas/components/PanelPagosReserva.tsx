@@ -3,7 +3,7 @@ import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatSoles, capitalizar } from '@/lib/format'
 import { pagoService, type CuentaReserva, type PagoForm } from '@/services/pagoService'
 import { ErrorBanner } from '@/components/ui'
-import { IconPlus } from '@/components/Icons'
+import { IconPlus, IconCheck } from '@/components/Icons'
 
 const nuevaClavePago = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
@@ -113,12 +113,12 @@ export function PanelPagosReserva({
             </div>
             <div className="flex justify-between items-baseline text-xs">
                 <span className="text-gray-400">Saldo pendiente</span>
-                <span className={`font-mono font-semibold ${
+                <span className={`font-mono font-semibold inline-flex items-center gap-1 ${
                     cuenta.saldoPendiente > 0 ? 'text-amber-600' : 'text-emerald-600'
                 }`}>
                     {cuenta.saldoPendiente > 0
                         ? formatSoles(cuenta.saldoPendiente)
-                        : 'Pagado ✓'}
+                        : <>Pagado <IconCheck className="w-3.5 h-3.5" /></>}
                 </span>
             </div>
 

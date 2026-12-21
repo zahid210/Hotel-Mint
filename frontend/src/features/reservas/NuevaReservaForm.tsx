@@ -187,7 +187,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
             {errorGlobal && (
                 <div
                     role="alert"
-                    className="p-3 bg-red-50 border border-red-200 rounded-xl
+                    className="p-3 bg-red-50 border border-red-200 rounded-lg animate-fadeIn
                         text-red-700 text-[12px] flex items-center gap-2"
                 >
                     <IconAlertTriangle className="w-4 h-4 flex-shrink-0" />
@@ -404,7 +404,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
             </div>
 
             <div className="flex items-start gap-2 p-3 bg-amber-50/70 border
-                      border-amber-200/70 rounded-xl">
+                      border-amber-200/70 rounded-lg">
                 <IconAlertTriangle className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-amber-700 leading-relaxed">
                     <strong>Política del hotel:</strong> si el huésped permanece después

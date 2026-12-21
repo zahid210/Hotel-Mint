@@ -64,15 +64,15 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
         <>
             <div
                 aria-hidden="true"
-                className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-40"
+                className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-40 animate-fadeIn"
                 onClick={() => onCerrarRef.current()}
             />
             <div
                 ref={sheetRef}
                 className="lg:hidden fixed inset-x-0 bottom-0 z-50
-                bg-white border-t border-gray-200/40 glass-strong rounded-t-2xl
+                bg-white border-t border-gray-200/40 glass-strong rounded-t-xl
                 shadow-modal max-h-[85vh] overflow-y-auto
-                animate-[slideUp_0.25s_ease]"
+                animate-slideUp"
                 role="dialog"
                 aria-modal="true"
                 aria-label={ariaLabel}

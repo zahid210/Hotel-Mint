@@ -8,6 +8,7 @@ import { getServerTime } from '@/services/api'
 import { ReservaDetailPanel } from './components/ReservaDetailPanel'
 import { BottomSheet } from '@/components/BottomSheet'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
+import { IconCalendar } from '@/components/Icons'
 
 type FiltroTab = 'TODAS' | 'ACTIVAS' | 'HISTORIAL'
 
@@ -223,7 +224,7 @@ export const ReservasPage = memo(function ReservasPage({
                         </div>
                     ) : reservas.length === 0 ? (
                         <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
-                            <div className="text-3xl opacity-10">○</div>
+                            <IconCalendar className="w-7 h-7 opacity-25" />
                             <div className="text-[13px]">No hay registros</div>
                             {busquedaAplicada && (
                                 <button
@@ -334,7 +335,7 @@ export const ReservasPage = memo(function ReservasPage({
 
             {seleccionada && (
                 esDesktop ? (
-                    <div className="flex-shrink-0 animate-[slideIn_0.2s_ease]">
+                    <div className="flex-shrink-0 animate-slideIn">
                         <ReservaDetailPanel
                             reserva={seleccionada}
                             procesando={procesando}

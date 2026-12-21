@@ -11,6 +11,7 @@ import {
     OcupacionDia,
 } from '@/services/reporteService'
 import { RefreshButton, ErrorBanner } from '@/components/ui'
+import { IconBarChart } from '@/components/Icons'
 
 // ── Helpers ───────────────────────────────────────────────────
 const S = formatSoles
@@ -189,6 +190,7 @@ export function ReportesPage({ activa = true }: Props) {
                     ] as { id: Periodo; label: string }[]).map(t => (
                         <button
                             key={t.id}
+                            type="button"
                             onClick={() => setPeriodo(t.id)}
                             className={`t-seg-btn ${periodo === t.id ? 't-seg-btn--active' : ''}`}
                         >
@@ -214,6 +216,7 @@ export function ReportesPage({ activa = true }: Props) {
                             className="t-input w-auto py-1"
                         />
                         <button
+                            type="button"
                             onClick={handleCustom}
                             disabled={!fechaIni || !fechaFin}
                             className="t-btn-primary"
@@ -426,8 +429,8 @@ export function ReportesPage({ activa = true }: Props) {
                         ) : (
                             <div className="t-card p-5
                               flex items-center justify-center">
-                                <div className="text-center text-gray-400">
-                                    <div className="text-3xl opacity-20 mb-2">○</div>
+                                <div className="flex flex-col items-center text-center text-gray-400">
+                                    <IconBarChart className="w-7 h-7 opacity-25 mb-2" />
                                     <div className="text-sm">Sin ingresos en el período</div>
                                     <div className="text-xs mt-1">
                                         Realiza salidas para ver datos aquí
@@ -445,7 +448,7 @@ export function ReportesPage({ activa = true }: Props) {
                             {reporte.topHabitaciones.length === 0 ? (
                                 <div className="flex items-center justify-center h-48
                                 text-gray-400 text-sm flex-col gap-2">
-                                    <div className="text-3xl opacity-20">○</div>
+                                    <IconBarChart className="w-7 h-7 opacity-25" />
                                     Sin datos en el período
                                 </div>
                             ) : (

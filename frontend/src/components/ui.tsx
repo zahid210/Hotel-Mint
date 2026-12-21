@@ -165,8 +165,8 @@ export function ErrorBanner({
     onRetry?: () => void
 }) {
     const base = variante === 'sm'
-        ? 'p-2.5 rounded-xl text-[12px]'
-        : 'p-3 rounded-2xl text-[13px]'
+        ? 'p-2.5 rounded-md text-[12px]'
+        : 'p-3 rounded-lg text-[13px]'
     return (
         <div
             role="alert"

@@ -7,6 +7,7 @@ import { RoomCard } from './components/RoomCard'
 import { ReservaDetailPanel } from '@/features/reservas/components/ReservaDetailPanel'
 import { BottomSheet } from '@/components/BottomSheet'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
+import { IconBed } from '@/components/Icons'
 
 type Filtro = 'TODAS' | 'LIBRE' | 'OCUPADA' | 'LIMPIEZA' | 'EXCEDIDAS'
 
@@ -129,8 +130,8 @@ export const DashboardPage = memo(function DashboardPage({
                                     }
                                     : undefined}
                                 className={[
-                                    't-card p-3.5 flex flex-col justify-center transition-[background-color,box-shadow] duration-150',
-                                    s.filtro ? 'cursor-pointer hover:bg-gray-50' : '',
+                                    't-card p-3.5 flex flex-col justify-center',
+                                    s.filtro ? 't-card-hover cursor-pointer' : '',
                                     s.filtro ? 'focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none' : '',
                                     activo ? 'ring-2 ring-brand' : '',
                                 ].join(' ')}
@@ -209,7 +210,7 @@ export const DashboardPage = memo(function DashboardPage({
                     ) : pisosConHabitaciones.length === 0 ? (
                         <div className="flex flex-col items-center justify-center h-48
                             text-gray-400 gap-2">
-                            <div className="text-4xl opacity-10">▧</div>
+                            <IconBed className="w-7 h-7 opacity-25" />
                             <div className="text-[13px]">No hay habitaciones en este estado</div>
                             <button
                                 type="button"
@@ -258,8 +259,8 @@ export const DashboardPage = memo(function DashboardPage({
                     {pisosConHabitaciones.length > 0 && (
                         <p className="text-[11px] text-gray-300 text-center pb-2">
                             {esLimpieza
-                                ? 'Botón "✓ Lista" = habitación limpiada y disponible'
-                                : 'Clic en habitación con huésped · Botón "✓ Lista" en limpieza para liberar'}
+                                ? 'Botón "Lista" = habitación limpiada y disponible'
+                                : 'Clic en habitación con huésped · Botón "Lista" en limpieza para liberar'}
                         </p>
                     )}
                 </div>
@@ -270,7 +271,7 @@ export const DashboardPage = memo(function DashboardPage({
 ══════════════════════════════════════════════════════ */}
             {seleccionada?.reservaActiva && (
                 esDesktop ? (
-                    <div className="flex-shrink-0 animate-[slideIn_0.2s_ease]">
+                    <div className="flex-shrink-0 animate-slideIn">
                         <ReservaDetailPanel
                             reserva={seleccionada.reservaActiva}
                             procesando={procesando}

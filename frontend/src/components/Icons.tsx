@@ -203,6 +203,15 @@ export function IconArrowRight({ className = 'w-3.5 h-3.5', ...props }: IconProp
     )
 }
 
+export function IconArrowLeft({ className = 'w-3.5 h-3.5', ...props }: IconProps) {
+    return (
+        <svg {...base} className={className} {...props}>
+            <path d="M19 12H5" />
+            <path d="m12 19-7-7 7-7" />
+        </svg>
+    )
+}
+
 export function IconAlertTriangle({ className = 'w-4 h-4', ...props }: IconProps) {
     return (
         <svg {...base} className={className} {...props}>
