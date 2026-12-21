@@ -12,6 +12,7 @@ import {
 import { getServerTime } from '@/services/api'
 import { reservaService, NuevaReservaForm as FormData } from '@/services/reservaService'
 import { habitacionService, Habitacion } from '@/services/habitacionService'
+import { IconAlertTriangle } from '@/components/Icons'
 
 // Genera ["00:00", "01:00", ... "23:00"]
 const HORAS = Array.from({ length: 24 }, (_, i) =>
@@ -187,9 +188,9 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 <div
                     role="alert"
                     className="p-3 bg-red-50 border border-red-200 rounded-xl
-                        text-red-700 text-[12px] flex gap-2"
+                        text-red-700 text-[12px] flex items-center gap-2"
                 >
-                    <span className="flex-shrink-0">⚠</span>
+                    <IconAlertTriangle className="w-4 h-4 flex-shrink-0" />
                     <span>{errorGlobal}</span>
                 </div>
             )}
@@ -404,7 +405,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
 
             <div className="flex items-start gap-2 p-3 bg-amber-50/70 border
                       border-amber-200/70 rounded-xl">
-                <span className="text-amber-500 flex-shrink-0 mt-0.5 text-xs">⚠</span>
+                <IconAlertTriangle className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
                 <p className="text-xs text-amber-700 leading-relaxed">
                     <strong>Política del hotel:</strong> si el huésped permanece después
                     de las 00:00 de su fecha de salida, se cobra automáticamente

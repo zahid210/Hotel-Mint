@@ -9,6 +9,7 @@ import {
     type EstadoHabitacion,
 } from '@/services/habitacionService'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
+import { IconCheck, IconArrowRight, IconAlertTriangle } from '@/components/Icons'
 
 type Filtro = 'TODAS' | 'LIMPIEZA' | 'URGENTES' | 'SALIDAS_HOY' | 'MANTENIMIENTO' | 'LIBRE' | 'OCUPADA'
 
@@ -381,14 +382,15 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
             )}
 
             {habitacion.excedida && (
-                <div className="mt-1 text-[11px] font-semibold text-amber-600">
-                    ⚠ Superó fecha de salida
+                <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600">
+                    <IconAlertTriangle className="w-3 h-3 flex-shrink-0" />
+                    Superó fecha de salida
                 </div>
             )}
 
             {!habitacion.excedida && saleHoy && (
                 <div className="mt-1 text-[11px] font-semibold text-orange-500">
-                    Sale hoy ↗
+                    Sale hoy
                 </div>
             )}
 
@@ -402,13 +404,15 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                             'LIBRE',
                             `Hab. ${habitacion.numero} lista y disponible`
                         )}
-                        className="w-full py-1.5 text-[11px] font-medium text-brand
+                        className="w-full py-1.5 inline-flex items-center justify-center gap-1
+                         text-[11px] font-medium text-brand
                          border border-brand/25 rounded-md bg-white
-                         hover:bg-brand-soft active:scale-[0.98] transition-all duration-150
+                         hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-150
                          focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30
                          disabled:opacity-40"
                     >
-                        ✓ Lista
+                        <IconCheck className="w-3 h-3" />
+                        Lista
                     </button>
                     <button
                         type="button"
@@ -436,13 +440,15 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                             'LIMPIEZA',
                             `Hab. ${habitacion.numero} → Limpieza`
                         )}
-                        className="w-full py-1.5 text-[11px] font-medium text-brand
+                        className="w-full py-1.5 inline-flex items-center justify-center gap-1
+                         text-[11px] font-medium text-brand
                          border border-brand/25 rounded-md bg-white
-                         hover:bg-brand-soft active:scale-[0.98] transition-all duration-150
+                         hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-150
                          focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30
                          disabled:opacity-40"
                     >
-                        → Limpieza
+                        <IconArrowRight className="w-3 h-3" />
+                        Limpieza
                     </button>
                     <button
                         type="button"
@@ -452,10 +458,12 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                             'LIBRE',
                             `Hab. ${habitacion.numero} lista y disponible`
                         )}
-                        className="w-full py-0.5 text-[10px] text-gray-400
+                        className="w-full py-0.5 inline-flex items-center justify-center gap-1
+                         text-[10px] text-gray-400
                          hover:text-green-600 transition-colors disabled:opacity-40"
                     >
-                        ✓ Libre
+                        <IconCheck className="w-2.5 h-2.5" />
+                        Libre
                     </button>
                 </div>
             )}
@@ -469,12 +477,14 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                         'LIMPIEZA',
                         `Hab. ${habitacion.numero} → Limpieza`
                     )}
-                    className="mt-2.5 w-full py-1 text-[10px] font-medium text-gray-500
+                    className="mt-2.5 w-full py-1 inline-flex items-center justify-center gap-1
+                     text-[10px] font-medium text-gray-500
                      border border-gray-200/80 rounded-md bg-white/80
-                     hover:text-brand hover:border-brand/25 active:scale-[0.98] transition-all duration-150
+                     hover:text-brand hover:border-brand/25 active:scale-[0.98] transition-[color,border-color,transform] duration-150
                      disabled:opacity-40"
                 >
-                    → Limpieza
+                    <IconArrowRight className="w-3 h-3" />
+                    Limpieza
                 </button>
             )}
         </div>

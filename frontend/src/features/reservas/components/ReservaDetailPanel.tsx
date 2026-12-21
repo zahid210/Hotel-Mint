@@ -5,6 +5,7 @@ import { ESTADO_CFG } from '@/lib/estadoReserva'
 import { Reserva } from '@/services/reservaService'
 import { pagoService, type CuentaReserva } from '@/services/pagoService'
 import { ConfirmModal, ErrorBanner } from '@/components/ui'
+import { IconX, IconCheck, IconArrowRight, IconAlertTriangle } from '@/components/Icons'
 import { PanelPagosReserva } from './PanelPagosReserva'
 
 const formatHora = (isoDateTime: string | null | undefined): string => {
@@ -177,8 +178,10 @@ export function ReservaDetailPanel({
                     aria-label="Cerrar panel"
                     className="w-8 h-8 lg:w-7 lg:h-7 flex items-center justify-center
                t-dot border border-gray-200 text-gray-400 hover:text-gray-700
-               hover:bg-gray-50 text-[12px] transition-colors"
-                >✕</button>
+               hover:bg-gray-50 transition-colors"
+                >
+                    <IconX className="w-3.5 h-3.5" />
+                </button>
             </div>
 
             <div className="flex-1 overflow-y-auto overscroll-contain pb-4">
@@ -215,8 +218,9 @@ export function ReservaDetailPanel({
                            valor={`${formatFecha(reserva.fechaEntrada)} · ${formatLocalTime(reserva.horaEntradaAcordada)}`}/>
                     {excedida ? (
                         <div className="flex justify-between items-baseline py-1.5 border-b border-gray-50">
-                            <span className="text-xs font-medium text-amber-600">
-                                ⚠ Salida límite
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-600">
+                                <IconAlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                                Salida límite
                             </span>
                             <span className="text-xs font-semibold text-amber-600 font-mono">
                                 {formatFecha(reserva.fechaSalida)} · {formatLocalTime(reserva.horaSalidaAcordada)}
@@ -262,8 +266,9 @@ export function ReservaDetailPanel({
                     <>
                         <div className="mx-5 my-3 p-3.5 bg-orange-50/70 border
                     border-orange-200/70 rounded-2xl">
-                            <div className="text-xs font-semibold text-orange-700 mb-2">
-                                ⚠ Día(s) adicional(es) — superó medianoche
+                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-700 mb-2">
+                                <IconAlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                                Día(s) adicional(es) — superó medianoche
                             </div>
                             <Campo
                                 label="Fecha salida acordada"
@@ -363,7 +368,7 @@ export function ReservaDetailPanel({
                             >
                                 {isBusy
                                     ? <><span className={spinnerCls}/> Procesando...</>
-                                    : '✓ Registrar Entrada'}
+                                    : <><IconCheck className="w-4 h-4" /> Registrar Entrada</>}
                             </button>
 
                             {confirmandoCancelacion ? (
@@ -415,11 +420,16 @@ export function ReservaDetailPanel({
                             {excedida ? (
                                 <div className="p-3 bg-amber-50 border border-amber-300
                       rounded-lg text-xs text-amber-800 leading-relaxed">
-                                    <div className="font-semibold mb-1">⚠ Fecha de salida superada</div>
-                                    La fecha de salida era el{' '}
-                                    <strong>{formatFecha(reserva.fechaSalida)}</strong>.
-                                    Al registrar la salida se calculará automáticamente el cargo
-                                    por noche(s) adicional(es).
+                                    <div className="inline-flex items-center gap-1.5 font-semibold mb-1">
+                                        <IconAlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                                        Fecha de salida superada
+                                    </div>
+                                    <div>
+                                        La fecha de salida era el{' '}
+                                        <strong>{formatFecha(reserva.fechaSalida)}</strong>.
+                                        Al registrar la salida se calculará automáticamente el cargo
+                                        por noche(s) adicional(es).
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="text-xs text-amber-600 text-center bg-amber-50
@@ -447,8 +457,8 @@ export function ReservaDetailPanel({
                                 {isBusy
                                     ? <><span className={spinnerCls} /> Procesando...</>
                                     : excedida
-                                        ? '→ Registrar salida + aplicar cargo extra'
-                                        : '→ Registrar Salida'}
+                                        ? <><IconArrowRight className="w-4 h-4" /> Registrar salida + cargo extra</>
+                                        : <><IconArrowRight className="w-4 h-4" /> Registrar Salida</>}
                             </button>
                         </>
                     )}

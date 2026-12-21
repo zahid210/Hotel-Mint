@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form'
 import { authService, LoginForm } from '@/services/authService'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useThemeStore, esOscuro } from '@/store/useThemeStore'
+import { IconSun, IconMoon, IconAlertTriangle } from '@/components/Icons'
 
 interface Props {
     onLogin: () => void
@@ -50,10 +51,10 @@ export function LoginPage({ onLogin }: Props) {
                 aria-label="Cambiar tema"
                 title="Cambiar tema"
                 className="absolute top-5 right-5 w-8 h-8 flex items-center justify-center
-                           rounded-md text-[15px] text-gray-500 hover:text-ink
+                           rounded-md text-gray-500 hover:text-ink
                            hover:bg-gray-100 transition-colors z-10"
             >
-                {esOscuro(tema) ? '☀' : '☾'}
+                {esOscuro(tema) ? <IconSun className="w-4 h-4" /> : <IconMoon className="w-4 h-4" />}
             </button>
 
             <div className="w-full max-w-sm relative z-10">
@@ -81,7 +82,7 @@ export function LoginPage({ onLogin }: Props) {
                                 className="flex items-center gap-2 p-3 rounded-md
                               bg-red-50 border border-red-200 text-red-700 text-[12px]"
                             >
-                                <span>⚠</span>
+                                <IconAlertTriangle className="w-4 h-4 flex-shrink-0" />
                                 <span>{error}</span>
                             </div>
                         )}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Modal } from './Modal'
+import { IconRefresh, IconAlertTriangle, IconPlus } from './Icons'
 
 // ── Botón circular de refrescar ────────────────────────────────
 export function RefreshButton({
@@ -24,14 +25,9 @@ export function RefreshButton({
             title={titulo ?? ariaLabel}
             className={`t-btn-ghost w-8 h-8 px-0 py-0 flex-shrink-0 ${className}`}
         >
-            <span
-                aria-hidden="true"
-                className={`inline-flex items-center justify-center w-4 h-4 leading-none ${
-                    cargando ? 'animate-spin text-brand' : ''
-                }`}
-            >
-                ↻
-            </span>
+            <IconRefresh
+                className={`w-4 h-4 ${cargando ? 'animate-spin text-brand' : ''}`}
+            />
         </button>
     )
 }
@@ -175,9 +171,10 @@ export function ErrorBanner({
         <div
             role="alert"
             className={`bg-red-50 border border-red-200 text-red-700 ${base}
-                ${onRetry ? 'flex items-center gap-3' : ''} ${className}`}
+                flex items-center gap-2.5 ${className}`}
         >
-            <span>⚠ {children}</span>
+            <IconAlertTriangle className="w-4 h-4 flex-shrink-0" />
+            <span>{children}</span>
             {onRetry && (
                 <button
                     type="button"
@@ -216,7 +213,12 @@ export function ToolbarActions({
             />
             {crear && (
                 <button type="button" onClick={crear.onClick} className="t-btn-primary">
-                    {crear.label}
+                    {crear.label.startsWith('+ ') ? (
+                        <>
+                            <IconPlus className="w-3.5 h-3.5" />
+                            {crear.label.slice(2)}
+                        </>
+                    ) : crear.label}
                 </button>
             )}
         </>

@@ -3,6 +3,7 @@ import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatSoles, capitalizar } from '@/lib/format'
 import { pagoService, type CuentaReserva, type PagoForm } from '@/services/pagoService'
 import { ErrorBanner } from '@/components/ui'
+import { IconPlus } from '@/components/Icons'
 
 const nuevaClavePago = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
@@ -147,11 +148,13 @@ export function PanelPagosReserva({
                         <button
                             type="button"
                             onClick={abrirFormulario}
-                            className="w-full py-1.5 text-[11px] font-medium text-brand
+                            className="w-full py-1.5 inline-flex items-center justify-center gap-1
+                             text-[11px] font-medium text-brand
                              border border-brand/25 rounded-md bg-white
                              hover:bg-brand-soft transition-colors"
                         >
-                            + Registrar pago
+                            <IconPlus className="w-3 h-3" />
+                            Registrar pago
                         </button>
                     ) : (
                         <form onSubmit={e => void handleRegistrarPago(e)} className="space-y-2 pt-1">

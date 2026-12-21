@@ -1,9 +1,15 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react'
+import type { ComponentType, SVGProps } from 'react'
 import { useAuthStore } from '@/store/useAuthStore'
 import { authService } from '@/services/authService'
 import { useThemeStore, aplicarTema, esOscuro } from '@/store/useThemeStore'
 import { PrivateRoute } from '@/components/PrivateRoute'
 import { Modal } from '@/components/Modal'
+import {
+    IconDashboard, IconCalendar, IconSparkles, IconBell,
+    IconBarChart, IconBed, IconStore, IconUsers, IconShieldCheck,
+    IconPlus, IconLogOut, IconMenu, IconSun, IconMoon,
+} from '@/components/Icons'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ReservasPage } from '@/features/reservas/ReservasPage'
 import { NuevaReservaForm } from '@/features/reservas/NuevaReservaForm'
@@ -45,7 +51,7 @@ type Rol = 'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
 
 interface NavItem {
     id:    Pagina
-    icon:  string
+    icon:  ComponentType<SVGProps<SVGSVGElement>>
     label: string
     roles: Rol[]
 }
@@ -63,15 +69,15 @@ const TITULOS: Record<Pagina, string> = {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard',    icon: '▦', label: 'Dashboard',    roles: ['RECEPCIONISTA'] },
-  { id: 'reservas',     icon: '☰', label: 'Reservas',     roles: ['RECEPCIONISTA'] },
-  { id: 'limpieza',     icon: '✧', label: 'Limpieza',     roles: ['RECEPCIONISTA', 'LIMPIEZA'] },
-  { id: 'pedidos',      icon: '≡', label: 'Pedidos',      roles: ['RECEPCIONISTA'] },
-  { id: 'reportes',     icon: '◎', label: 'Reportes',     roles: ['ADMIN'] },
-  { id: 'habitaciones', icon: '⊞', label: 'Habitaciones', roles: ['ADMIN'] },
-  { id: 'menu',         icon: '✦', label: 'Tienda',       roles: ['ADMIN'] },
-  { id: 'usuarios',     icon: '▼', label: 'Usuarios',     roles: ['ADMIN'] },
-  { id: 'auditorias',   icon: '◈', label: 'Auditoría',    roles: ['ADMIN'] },
+  { id: 'dashboard',    icon: IconDashboard,   label: 'Dashboard',    roles: ['RECEPCIONISTA'] },
+  { id: 'reservas',     icon: IconCalendar,    label: 'Reservas',     roles: ['RECEPCIONISTA'] },
+  { id: 'limpieza',     icon: IconSparkles,    label: 'Limpieza',     roles: ['RECEPCIONISTA', 'LIMPIEZA'] },
+  { id: 'pedidos',      icon: IconBell,        label: 'Pedidos',      roles: ['RECEPCIONISTA'] },
+  { id: 'reportes',     icon: IconBarChart,    label: 'Reportes',     roles: ['ADMIN'] },
+  { id: 'habitaciones', icon: IconBed,         label: 'Habitaciones', roles: ['ADMIN'] },
+  { id: 'menu',         icon: IconStore,       label: 'Tienda',       roles: ['ADMIN'] },
+  { id: 'usuarios',     icon: IconUsers,       label: 'Usuarios',     roles: ['ADMIN'] },
+  { id: 'auditorias',   icon: IconShieldCheck, label: 'Auditoría',    roles: ['ADMIN'] },
 ]
 
 const PAGINAS_VALIDAS = new Set<Pagina>(NAV_ITEMS.map(i => i.id))
@@ -221,6 +227,7 @@ export default function App() {
                   .filter(item => item.roles.includes((rol ?? 'ADMIN') as Rol))
                   .map(item => {
                     const on = paginaEfectiva === item.id
+                    const Icon = item.icon
                     return (
                       <button
                           key={item.id}
@@ -237,10 +244,8 @@ export default function App() {
                           <span className="absolute left-0 top-1/2 -translate-y-1/2
                                            w-[3px] h-4 rounded-full bg-brand" />
                         )}
-                        <span className={`text-[11px] w-4 text-center flex-shrink-0
-                                         ${on ? 'text-brand' : 'text-gray-400 group-hover:text-gray-600'}`}>
-                          {item.icon}
-                        </span>
+                        <Icon className={`w-4 h-4 flex-shrink-0
+                                         ${on ? 'text-brand' : 'text-gray-400 group-hover:text-gray-600'}`} />
                         {item.label}
                       </button>
                     )
@@ -252,7 +257,7 @@ export default function App() {
                       onClick={() => { abrirModal(); setSidebarAbierto(false) }}
                       className="t-btn-primary w-full mt-3"
                   >
-                    <span className="text-[13px] leading-none">+</span> Nueva reserva
+                    <IconPlus className="w-3.5 h-3.5" /> Nueva reserva
                   </button>
               )}
             </nav>
@@ -268,9 +273,10 @@ export default function App() {
               <button
                   type="button"
                   onClick={() => { void handleLogout() }}
-                  className="text-[12px] text-gray-400 hover:text-brand transition-colors"
+                  className="inline-flex items-center gap-1.5 text-[12px] text-gray-400 hover:text-brand transition-colors"
               >
-                Cerrar sesión →
+                <IconLogOut className="w-3.5 h-3.5" />
+                Cerrar sesión
               </button>
             </div>
           </aside>
@@ -282,12 +288,12 @@ export default function App() {
               <div className="flex items-center gap-3 min-w-0">
                 <button
                     type="button"
-                    className="lg:hidden text-gray-500 hover:text-ink text-lg leading-none"
+                    className="lg:hidden text-gray-500 hover:text-ink p-1 -ml-1 rounded-md"
                     onClick={() => setSidebarAbierto(!sidebarAbierto)}
                     aria-label={sidebarAbierto ? 'Cerrar menú' : 'Abrir menú'}
                     aria-expanded={sidebarAbierto}
                 >
-                  ☰
+                  <IconMenu className="w-5 h-5" />
                 </button>
                 <h1 className="text-[17px] font-semibold tracking-tight text-ink truncate">
                   {TITULOS[paginaEfectiva] ?? 'Back-office'}
@@ -300,10 +306,10 @@ export default function App() {
                   aria-label="Cambiar tema"
                   title="Cambiar tema"
                   className="w-8 h-8 flex items-center justify-center rounded-md
-                             text-[15px] text-gray-500 hover:text-ink
+                             text-gray-500 hover:text-ink
                              hover:bg-gray-100 transition-colors flex-shrink-0"
               >
-                {esOscuro(tema) ? '☀' : '☾'}
+                {esOscuro(tema) ? <IconSun className="w-4 h-4" /> : <IconMoon className="w-4 h-4" />}
               </button>
             </header>
 

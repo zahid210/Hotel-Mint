@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { capitalizar } from '@/lib/format'
 import { ESTADO_HAB_CFG } from '@/lib/estadoHabitacion'
 import { HabitacionConReserva } from '../hooks/useDashboard'
+import { IconCheck, IconAlertTriangle } from '@/components/Icons'
 
 interface Props {
     habitacion:     HabitacionConReserva
@@ -104,13 +105,14 @@ export const RoomCard = memo(function RoomCard({
             )}
 
             {habitacion.excedida && (
-                <div className="mt-1 text-[11px] font-semibold text-amber-600">
-                    ⚠ Superó fecha de salida
+                <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600">
+                    <IconAlertTriangle className="w-3 h-3 flex-shrink-0" />
+                    Superó fecha de salida
                 </div>
             )}
             {!habitacion.excedida && saleHoy && (
                 <div className="mt-1 text-[11px] font-semibold text-orange-500">
-                    Sale hoy ↗
+                    Sale hoy
                 </div>
             )}
 
@@ -121,12 +123,14 @@ export const RoomCard = memo(function RoomCard({
                         e.stopPropagation()
                         onMarcarLista(habitacion.id)
                     }}
-                    className="mt-2.5 w-full py-1.5 text-[11px] font-medium text-brand
+                    className="mt-2.5 w-full py-1.5 inline-flex items-center justify-center gap-1
+                     text-[11px] font-medium text-brand
                      border border-brand/25 rounded-md bg-white
-                     hover:bg-brand-soft active:scale-[0.98] transition-all duration-150
+                     hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-150
                      focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
                 >
-                    ✓ Lista
+                    <IconCheck className="w-3 h-3" />
+                    Lista
                 </button>
             )}
         </>

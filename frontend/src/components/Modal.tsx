@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
+import { IconX } from './Icons'
 
 interface Props {
     abierto: boolean
@@ -111,8 +112,10 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
                         aria-label="Cerrar"
                         className="w-7 h-7 flex items-center justify-center t-dot
                                    bg-gray-100 text-gray-500 hover:bg-gray-200
-                                   hover:text-ink text-xs transition-colors leading-none"
-                    >✕</button>
+                                   hover:text-ink transition-colors"
+                    >
+                        <IconX className="w-3.5 h-3.5" />
+                    </button>
                 </div>
                 {children}
             </div>
