@@ -18,16 +18,20 @@ export function RefreshButton({
     return (
         <button
             type="button"
-            onClick={() => void onClick()}
-            disabled={cargando}
+            onClick={() => { if (!cargando) void onClick() }}
+            aria-busy={cargando}
             aria-label={ariaLabel}
             title={titulo ?? ariaLabel}
-            className={`t-btn-ghost min-w-[32px] ${className}`}
+            className={`t-btn-ghost w-8 h-8 px-0 py-0 flex-shrink-0 ${className}`}
         >
-            {cargando
-                ? <span className="w-3 h-3 border-2 border-gray-200
-                     border-t-apple t-spin animate-spin" />
-                : '↻'}
+            <span
+                aria-hidden="true"
+                className={`inline-flex items-center justify-center w-4 h-4 leading-none ${
+                    cargando ? 'animate-spin text-brand' : ''
+                }`}
+            >
+                ↻
+            </span>
         </button>
     )
 }

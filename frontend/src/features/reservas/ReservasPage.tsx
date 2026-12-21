@@ -1,5 +1,6 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatFecha, formatSoles, capitalizar } from '@/lib/format'
+import { useIsDesktop } from '@/lib/useIsDesktop'
 import { ESTADO_CFG } from '@/lib/estadoReserva'
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import { reservaService, type Reserva, type ReservaStats } from '@/services/reservaService'
@@ -26,16 +27,21 @@ interface Props {
     onNuevaReserva: () => void
     onMensaje: (texto: string) => void
     refreshSignal?: number
+    activa?: boolean
 }
 
 export const ReservasPage = memo(function ReservasPage({
     onNuevaReserva,
     onMensaje,
     refreshSignal = 0,
+    activa = true,
 }: Props) {
+    const esDesktop = useIsDesktop()
+
     const [reservas,         setReservas]         = useState<Reserva[]>([])
     const [stats,            setStats]            = useState<ReservaStats>(STATS_VACIAS)
-    const [cargando,         setCargando]         = useState(true)
+    const [cargadoInicial,   setCargadoInicial]   = useState(false)
+    const [refrescando,      setRefrescando]      = useState(false)
     const [error,            setError]            = useState<string | null>(null)
     const [filtro,           setFiltro]           = useState<FiltroTab>('TODAS')
     const [busqueda,         setBusqueda]         = useState('')
@@ -50,6 +56,8 @@ export const ReservasPage = memo(function ReservasPage({
     )
 
     const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
 
     const seleccionada = useMemo(
         () => reservas.find(r => r.id === seleccionadaId) ?? null,
@@ -63,14 +71,14 @@ export const ReservasPage = memo(function ReservasPage({
                 if (prev !== texto) setPage(0)
                 return texto
             })
-        }, 300)
+        }, 250)
         return () => window.clearTimeout(timer)
     }, [busqueda])
 
-    const cargar = useCallback(async () => {
+    const cargar = useCallback(async (manual = false) => {
         const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
             const [pagina, estadisticas, tiempo] = await Promise.all([
                 reservaService.listarPaginado({
@@ -88,16 +96,27 @@ export const ReservasPage = memo(function ReservasPage({
             setTotalElements(pagina.totalElements)
             setStats(estadisticas)
             setHOY(tiempo.fecha)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            if (id === secuencia.current) setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [page, filtro, busquedaAplicada])
 
-    useEffect(() => { void cargar() }, [cargar, refreshSignal])
+    useEffect(() => { void cargar(false) }, [cargar, refreshSignal])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
 
     const cambiarFiltro = (nuevo: FiltroTab) => {
         setFiltro(nuevo)
@@ -112,7 +131,7 @@ export const ReservasPage = memo(function ReservasPage({
         try {
             const actualizada = await accion()
             setReservas(prev => prev.map(r => r.id === id ? actualizada : r))
-            void cargar()
+            void cargar(false)
             return actualizada
         } finally {
             setProcesando(null)
@@ -135,17 +154,6 @@ export const ReservasPage = memo(function ReservasPage({
         onMensaje(`Reserva cancelada · Hab. ${actualizada.habitacionNumero}`)
         return actualizada
     }, [ejecutarAccion, onMensaje])
-
-    if (cargando && reservas.length === 0) return (
-        <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
-            Cargando historial...
-        </div>
-    )
-
-    if (error) return (
-        <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
-    )
 
     return (
         <div className="flex gap-5 h-full min-h-0">
@@ -196,15 +204,24 @@ export const ReservasPage = memo(function ReservasPage({
                     />
 
                     <ToolbarActions
-                        onRefresh={() => cargar().then(() => onMensaje('Listado de reservas actualizado'))}
-                        cargando={cargando}
+                        onRefresh={() => cargar(true).then(() => onMensaje('Listado de reservas actualizado'))}
+                        cargando={refrescando}
                         refreshAriaLabel="Actualizar listado"
                         crear={{ onClick: onNuevaReserva, label: '+ Reserva' }}
                     />
                 </div>
 
+                {error && (
+                    <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
+                )}
+
                 <div className="flex-1 min-h-0 overflow-auto t-card">
-                    {reservas.length === 0 ? (
+                    {!cargadoInicial ? (
+                        <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
+                            Cargando historial...
+                        </div>
+                    ) : reservas.length === 0 ? (
                         <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                             <div className="text-3xl opacity-10">○</div>
                             <div className="text-[13px]">No hay registros</div>
@@ -298,7 +315,7 @@ export const ReservasPage = memo(function ReservasPage({
                         <button
                             type="button"
                             onClick={() => setPage(p => Math.max(0, p - 1))}
-                            disabled={page === 0 || cargando}
+                            disabled={page === 0}
                             className="t-btn-ghost text-[11px] disabled:opacity-30"
                         >
                             Anterior
@@ -306,7 +323,7 @@ export const ReservasPage = memo(function ReservasPage({
                         <button
                             type="button"
                             onClick={() => setPage(p => p + 1)}
-                            disabled={page + 1 >= totalPages || cargando}
+                            disabled={page + 1 >= totalPages}
                             className="t-btn-ghost text-[11px] disabled:opacity-30"
                         >
                             Siguiente
@@ -316,8 +333,8 @@ export const ReservasPage = memo(function ReservasPage({
             </div>
 
             {seleccionada && (
-                <>
-                    <div className="hidden lg:block flex-shrink-0 animate-[slideIn_0.2s_ease]">
+                esDesktop ? (
+                    <div className="flex-shrink-0 animate-[slideIn_0.2s_ease]">
                         <ReservaDetailPanel
                             reserva={seleccionada}
                             procesando={procesando}
@@ -329,7 +346,7 @@ export const ReservasPage = memo(function ReservasPage({
                             onMensaje={onMensaje}
                         />
                     </div>
-
+                ) : (
                     <BottomSheet
                         ariaLabel={`Detalle de la reserva en habitación ${seleccionada.habitacionNumero}`}
                         onCerrar={() => setSeleccionadaId(null)}
@@ -345,7 +362,7 @@ export const ReservasPage = memo(function ReservasPage({
                             onMensaje={onMensaje}
                         />
                     </BottomSheet>
-                </>
+                )
             )}
         </div>
     )

@@ -73,10 +73,11 @@ export function ReservaDetailPanel({
     const [cargandoCuenta, setCargandoCuenta] = useState(true)
     const [errorCuenta, setErrorCuenta] = useState<string | null>(null)
     const secuenciaCuenta = useRef(0)
+    const ultimaReservaIdRef = useRef<string | null>(null)
 
-    const cargarCuenta = useCallback(async () => {
+    const cargarCuenta = useCallback(async (silencioso = false) => {
         const seq = ++secuenciaCuenta.current
-        setCargandoCuenta(true)
+        if (!silencioso) setCargandoCuenta(true)
         setErrorCuenta(null)
         try {
             const data = await pagoService.obtenerCuenta(reserva.id)
@@ -92,10 +93,14 @@ export function ReservaDetailPanel({
     }, [reserva.id])
 
     useEffect(() => {
-        setConfirmandoCancelacion(false)
-        setConfirmandoCheckoutDeuda(false)
-        setErrorAccion(null)
-        void cargarCuenta()
+        const cambioReserva = ultimaReservaIdRef.current !== reserva.id
+        ultimaReservaIdRef.current = reserva.id
+        if (cambioReserva) {
+            setConfirmandoCancelacion(false)
+            setConfirmandoCheckoutDeuda(false)
+            setErrorAccion(null)
+        }
+        void cargarCuenta(!cambioReserva)
     }, [reserva.id, reserva.totalEstancia, reserva.totalConsumo, cargarCuenta])
 
     const excedida =
@@ -329,7 +334,7 @@ export function ReservaDetailPanel({
                         cuenta={cuenta}
                         cargandoCuenta={cargandoCuenta}
                         errorCuenta={errorCuenta}
-                        onRecargarCuenta={cargarCuenta}
+                        onRecargarCuenta={() => cargarCuenta(true)}
                         onError={setErrorAccion}
                         onMensaje={onMensaje}
                     />

@@ -78,9 +78,10 @@ function leerPaginaDeHash(): Pagina {
 
 // ── App principal ─────────────────────────────────────────────
 export default function App() {
-  const { nombre, rol, logout } = useAuthStore()
+  const { nombre, rol, isAuth, logout } = useAuthStore()
   const { tema, toggle } = useThemeStore()
   const [pagina,          setPagina]          = useState<Pagina>(leerPaginaDeHash)
+  const [visitadas,       setVisitadas]       = useState<Set<Pagina>>(() => new Set([leerPaginaDeHash()]))
   const [modalAbierto,    setModalAbierto]    = useState(false)
   const [mensaje,         setMensaje]         = useState<string | null>(null)
   const [sidebarAbierto,  setSidebarAbierto]  = useState(false)
@@ -125,6 +126,7 @@ export default function App() {
     } catch {
       // Aunque falle la red, se limpia el estado local.
     } finally {
+      setVisitadas(new Set())
       logout()
     }
   }, [logout])
@@ -134,6 +136,19 @@ export default function App() {
       .some(item => item.id === pagina && item.roles.includes(rolEfectivo))
       ? pagina
       : (NAV_ITEMS.find(item => item.roles.includes(rolEfectivo))?.id ?? 'dashboard')
+
+  useEffect(() => {
+    if (!isAuth) {
+      setVisitadas(prev => (prev.size === 0 ? prev : new Set()))
+      return
+    }
+    setVisitadas(prev => {
+      if (prev.has(paginaEfectiva)) return prev
+      const siguiente = new Set(prev)
+      siguiente.add(paginaEfectiva)
+      return siguiente
+    })
+  }, [isAuth, paginaEfectiva])
 
   useEffect(() => {
     const esperado = `#/${paginaEfectiva}`
@@ -151,6 +166,7 @@ export default function App() {
   }
 
   const esLimpieza = rol === 'LIMPIEZA'
+  const montada = (id: Pagina) => paginaEfectiva === id || visitadas.has(id)
 
   return (
       <PrivateRoute onLogin={() => mostrarMensaje('Sesión iniciada')}>
@@ -285,52 +301,80 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-hidden p-4 lg:p-6">
-              {paginaEfectiva === 'dashboard' && !esLimpieza && (
-                  <DashboardPage
-                      onNuevaReserva={abrirModal}
-                      onMensaje={mostrarMensaje}
-                      refreshSignal={versionReservas}
-                  />
-              )}
-              {paginaEfectiva === 'limpieza' && (
-                  <Suspense fallback={<Fallback texto="Cargando limpieza..." />}>
-                    <LimpiezaPage
+              {!esLimpieza && montada('dashboard') && (
+                  <div className={paginaEfectiva === 'dashboard' ? 'h-full' : 'hidden'}>
+                    <DashboardPage
+                        onNuevaReserva={abrirModal}
                         onMensaje={mostrarMensaje}
                         refreshSignal={versionReservas}
+                        activa={paginaEfectiva === 'dashboard'}
                     />
-                  </Suspense>
+                  </div>
               )}
-              {paginaEfectiva === 'reservas' && !esLimpieza && (
-                  <ReservasPage
-                      onNuevaReserva={abrirModal}
-                      onMensaje={mostrarMensaje}
-                      refreshSignal={versionReservas}
-                  />
+              {montada('limpieza') && (
+                  <div className={paginaEfectiva === 'limpieza' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando limpieza..." />}>
+                      <LimpiezaPage
+                          onMensaje={mostrarMensaje}
+                          refreshSignal={versionReservas}
+                          activa={paginaEfectiva === 'limpieza'}
+                      />
+                    </Suspense>
+                  </div>
               )}
-              {paginaEfectiva === 'pedidos' && !esLimpieza && (
-                  <Suspense fallback={<Fallback texto="Cargando pedidos..." />}>
-                    <PedidosPage onMensaje={mostrarMensaje} />
-                  </Suspense>
+              {!esLimpieza && montada('reservas') && (
+                  <div className={paginaEfectiva === 'reservas' ? 'h-full' : 'hidden'}>
+                    <ReservasPage
+                        onNuevaReserva={abrirModal}
+                        onMensaje={mostrarMensaje}
+                        refreshSignal={versionReservas}
+                        activa={paginaEfectiva === 'reservas'}
+                    />
+                  </div>
               )}
-              {paginaEfectiva === 'menu' && rol === 'ADMIN' && (
-                  <Suspense fallback={<Fallback texto="Cargando tienda..." />}>
-                    <MenuPage onMensaje={mostrarMensaje} />
-                  </Suspense>
+              {!esLimpieza && montada('pedidos') && (
+                  <div className={paginaEfectiva === 'pedidos' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando pedidos..." />}>
+                      <PedidosPage
+                          onMensaje={mostrarMensaje}
+                          activa={paginaEfectiva === 'pedidos'}
+                      />
+                    </Suspense>
+                  </div>
               )}
-              {paginaEfectiva === 'reportes' && rol === 'ADMIN' && (
-                  <Suspense fallback={<Fallback texto="Cargando reportes..." />}>
-                    <ReportesPage />
-                  </Suspense>
+              {rol === 'ADMIN' && montada('menu') && (
+                  <div className={paginaEfectiva === 'menu' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando tienda..." />}>
+                      <MenuPage
+                          onMensaje={mostrarMensaje}
+                          activa={paginaEfectiva === 'menu'}
+                      />
+                    </Suspense>
+                  </div>
               )}
-              {paginaEfectiva === 'usuarios' && rol === 'ADMIN' && (
-                  <Suspense fallback={<Fallback texto="Cargando usuarios..." />}>
-                    <UsuariosPage onMensaje={mostrarMensaje} />
-                  </Suspense>
+              {rol === 'ADMIN' && montada('reportes') && (
+                  <div className={paginaEfectiva === 'reportes' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando reportes..." />}>
+                      <ReportesPage activa={paginaEfectiva === 'reportes'} />
+                    </Suspense>
+                  </div>
               )}
-              {paginaEfectiva === 'auditorias' && rol === 'ADMIN' && (
-                  <Suspense fallback={<Fallback texto="Cargando auditoría..." />}>
-                    <AuditoriasPage />
-                  </Suspense>
+              {rol === 'ADMIN' && montada('usuarios') && (
+                  <div className={paginaEfectiva === 'usuarios' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando usuarios..." />}>
+                      <UsuariosPage
+                          onMensaje={mostrarMensaje}
+                          activa={paginaEfectiva === 'usuarios'}
+                      />
+                    </Suspense>
+                  </div>
+              )}
+              {rol === 'ADMIN' && montada('auditorias') && (
+                  <div className={paginaEfectiva === 'auditorias' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando auditoría..." />}>
+                      <AuditoriasPage activa={paginaEfectiva === 'auditorias'} />
+                    </Suspense>
+                  </div>
               )}
             </div>
           </main>

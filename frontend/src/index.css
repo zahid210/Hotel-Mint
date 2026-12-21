@@ -133,7 +133,7 @@ body {
 
   /* ── Input ────────────────────────────────────────────── */
   .t-input {
-    @apply w-full rounded-md px-3 py-2 text-[13px] transition-all duration-150;
+    @apply w-full rounded-md px-3 py-2 text-[13px] transition-[border-color,box-shadow] duration-150;
     background-color: rgb(var(--field));
     border: 1px solid rgb(var(--border));
     color: rgb(var(--ink));
@@ -167,7 +167,7 @@ body {
   }
   .t-seg-btn {
     @apply cursor-pointer rounded-md px-3 py-1 text-[12px] font-medium
-           text-gray-500 transition-all duration-150;
+           text-gray-500 transition-[background-color,color,box-shadow] duration-150;
   }
   .t-seg-btn:hover { @apply text-gray-900; }
   .t-seg-btn--active {
@@ -182,7 +182,8 @@ body {
   .t-btn-secondary,
   .t-btn-ghost {
     @apply inline-flex items-center justify-center gap-1.5
-           rounded-md px-3.5 py-1.5 text-[13px] font-medium transition-all duration-150
+           rounded-md px-3.5 py-1.5 text-[13px] font-medium
+           transition-[background-color,border-color,color,box-shadow,transform,opacity] duration-150
            active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
   }
 

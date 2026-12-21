@@ -1,7 +1,7 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatSoles, normalizarTexto } from '@/lib/format'
 import { useAuthStore } from '@/store/useAuthStore'
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
 import {
@@ -12,6 +12,7 @@ import {
 
 interface Props {
     onMensaje: (texto: string) => void
+    activa?: boolean
 }
 
 const FORM_VACIO: MenuItemForm = {
@@ -19,14 +20,15 @@ const FORM_VACIO: MenuItemForm = {
     precio: 0, disponible: true,
 }
 
-export function MenuPage({ onMensaje }: Props) {
+export function MenuPage({ onMensaje, activa = true }: Props) {
     const rol = useAuthStore(s => s.rol)
     const esAdmin = rol === 'ADMIN'
 
-    const [items,     setItems]     = useState<MenuItem[]>([])
-    const [cargando,  setCargando]  = useState(true)
-    const [error,     setError]     = useState<string | null>(null)
-    const [busqueda,  setBusqueda]  = useState('')
+    const [items,          setItems]          = useState<MenuItem[]>([])
+    const [cargadoInicial, setCargadoInicial] = useState(false)
+    const [refrescando,    setRefrescando]    = useState(false)
+    const [error,          setError]          = useState<string | null>(null)
+    const [busqueda,       setBusqueda]       = useState('')
 
     const [modalAbierto,   setModalAbierto]   = useState(false)
     const [editando,       setEditando]       = useState<MenuItem | null>(null)
@@ -37,20 +39,39 @@ export function MenuPage({ onMensaje }: Props) {
     const [eliminandoId,   setEliminandoId]   = useState<number | null>(null)
     const [itemAEliminar,  setItemAEliminar]  = useState<MenuItem | null>(null)
 
-    const cargar = useCallback(async () => {
+    const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
+
+    const cargar = useCallback(async (manual = false) => {
+        const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
-            setItems(await menuService.listar())
+            const data = await menuService.listar()
+            if (id !== secuencia.current) return
+            setItems(data)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
+            if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [])
 
-    useEffect(() => { void cargar() }, [cargar])
+    useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
 
     const filtradas = useMemo(() => {
         const q = normalizarTexto(busqueda).trim()
@@ -99,14 +120,18 @@ export function MenuPage({ onMensaje }: Props) {
                 descripcion: (form.descripcion ?? '').trim() || null,
             }
             if (editando) {
-                await menuService.actualizar(editando.id, payload)
+                const actualizado = await menuService.actualizar(editando.id, payload)
+                setItems(prev => prev
+                    .map(i => i.id === editando.id ? actualizado : i)
+                    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))
                 onMensaje('Producto actualizado')
             } else {
-                await menuService.crear(payload)
+                const creado = await menuService.crear(payload)
+                setItems(prev => [...prev, creado]
+                    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')))
                 onMensaje('Producto agregado a la tienda')
             }
             setModalAbierto(false)
-            await cargar()
         } catch (err: unknown) {
             if (esSesionExpirada(err)) return
             setErrorForm(err instanceof Error ? err.message : 'Error al guardar')
@@ -122,7 +147,7 @@ export function MenuPage({ onMensaje }: Props) {
             await menuService.eliminar(itemAEliminar.id)
             setItemAEliminar(null)
             onMensaje('Producto retirado de la tienda')
-            await cargar()
+            void cargar(false)
         } catch (e: unknown) {
             if (!esSesionExpirada(e)) {
                 setItemAEliminar(null)
@@ -132,13 +157,6 @@ export function MenuPage({ onMensaje }: Props) {
             setEliminandoId(null)
         }
     }
-
-    if (cargando && items.length === 0) return (
-        <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
-            Cargando tienda...
-        </div>
-    )
 
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
@@ -154,19 +172,24 @@ export function MenuPage({ onMensaje }: Props) {
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar().then(() => onMensaje('Tienda actualizada'))}
-                    cargando={cargando}
+                    onRefresh={() => cargar(true).then(() => onMensaje('Tienda actualizada'))}
+                    cargando={refrescando}
                     refreshAriaLabel="Actualizar tienda"
                     crear={esAdmin ? { onClick: abrirCrear, label: '+ Producto' } : undefined}
                 />
             </div>
 
             {error && (
-                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
             <div className="flex-1 min-h-0 overflow-auto t-card">
-                {filtradas.length === 0 ? (
+                {!cargadoInicial ? (
+                    <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                        <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
+                        Cargando tienda...
+                    </div>
+                ) : filtradas.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <div className="text-3xl opacity-10">○</div>
                         <div className="text-[13px]">No hay productos</div>

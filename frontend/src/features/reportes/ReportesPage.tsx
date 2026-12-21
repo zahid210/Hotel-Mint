@@ -96,21 +96,26 @@ function TooltipOcupacion(props: RechartsV3TooltipProps) {
 }
 
 // ── Componente principal ──────────────────────────────────────
-export function ReportesPage() {
-    const [reporte,   setReporte]   = useState<ReporteCompleto | null>(null)
-    const [cargando,  setCargando]  = useState(true)
-    const [error,     setError]     = useState<string | null>(null)
-    const [periodo,   setPeriodo]   = useState<Periodo>('mes')
-    const [fechaIni,  setFechaIni]  = useState('')
-    const [fechaFin,  setFechaFin]  = useState('')
+interface Props {
+    activa?: boolean
+}
 
-    // Contador de peticiones: descarta resultados obsoletos si el usuario
-    // cambia de período mientras una respuesta sigue en vuelo.
+export function ReportesPage({ activa = true }: Props) {
+    const [reporte,        setReporte]        = useState<ReporteCompleto | null>(null)
+    const [cargadoInicial, setCargadoInicial] = useState(false)
+    const [refrescando,    setRefrescando]    = useState(false)
+    const [error,          setError]          = useState<string | null>(null)
+    const [periodo,        setPeriodo]        = useState<Periodo>('mes')
+    const [fechaIni,       setFechaIni]       = useState('')
+    const [fechaFin,       setFechaFin]       = useState('')
+
     const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
 
-    const cargar = useCallback(async (p: Periodo, ini?: string, fin?: string) => {
+    const cargar = useCallback(async (p: Periodo, ini?: string, fin?: string, manual = false) => {
         const id = ++secuencia.current
-        setCargando(true)
+        if (manual) setRefrescando(true)
         setError(null)
         try {
             let data: ReporteCompleto
@@ -123,12 +128,16 @@ export function ReportesPage() {
             }
             if (id !== secuencia.current) return
             setReporte(data)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error al cargar reporte')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            if (id === secuencia.current) setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [])
 
@@ -139,6 +148,15 @@ export function ReportesPage() {
         }
         void cargar(periodo)
     }, [periodo, cargar])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            if (periodo !== 'custom' || (fechaIni && fechaFin)) {
+                void cargar(periodo, fechaIni, fechaFin, false)
+            }
+        }
+        prevActivaRef.current = activa
+    }, [activa, periodo, fechaIni, fechaFin, cargar])
 
     const handleCustom = () => {
         if (!fechaIni || !fechaFin) return
@@ -206,8 +224,8 @@ export function ReportesPage() {
                 )}
 
                 <RefreshButton
-                    onClick={() => cargar(periodo, fechaIni, fechaFin)}
-                    cargando={cargando}
+                    onClick={() => cargar(periodo, fechaIni, fechaFin, true)}
+                    cargando={refrescando}
                     ariaLabel="Actualizar reporte"
                     titulo="Actualizar reporte"
                     className="ml-auto"
@@ -220,7 +238,7 @@ export function ReportesPage() {
             )}
 
             {/* Skeleton mientras carga */}
-            {cargando && !reporte && (
+            {!cargadoInicial && !reporte && (
                 <div className="grid grid-cols-4 gap-3">
                     {[...Array(4)].map((_, i) => (
                         <div key={i} className="h-20 bg-gray-100 rounded-lg animate-pulse" />

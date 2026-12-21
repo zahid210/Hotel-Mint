@@ -16,28 +16,28 @@ const RESERVA_A_HAB: Partial<Record<string, Habitacion['estado']>> = {
     CHECKOUT:  'LIMPIEZA',
 }
 
-export function useDashboard(refreshSignal = 0) {
-    const [habitaciones, setHabitaciones] = useState<Habitacion[]>([])
-    const [reservas,     setReservas]     = useState<Reserva[]>([])
-    const [cargando,     setCargando]     = useState(true)
-    const [error,        setError]        = useState<string | null>(null)
-    const [procesando,   setProcesando]   = useState<string | null>(null)
+export function useDashboard(refreshSignal = 0, activa = true) {
+    const [habitaciones,   setHabitaciones]   = useState<Habitacion[]>([])
+    const [reservas,       setReservas]       = useState<Reserva[]>([])
+    const [cargadoInicial, setCargadoInicial] = useState(false)
+    const [refrescando,    setRefrescando]    = useState(false)
+    const [error,          setError]          = useState<string | null>(null)
+    const [procesando,     setProcesando]     = useState<string | null>(null)
 
     // ── Fecha del servidor — fuente de verdad para "hoy" ─────
-    // Inicializa con la fecha local como fallback mientras carga
     const [HOY, setHOY] = useState<string>(
         () => new Date().toISOString().split('T')[0]
     )
 
-    // Contador de peticiones: descarta respuestas obsoletas si se disparan
-    // dos cargas solapadas (botón ↻ + refreshSignal), como en ReportesPage.
     const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
 
     // ── Carga paralela: habitaciones + reservas + tiempo ─────
-    const cargar = useCallback(async () => {
+    const cargar = useCallback(async (manual = false) => {
         const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
             const puedeVerReservas = useAuthStore.getState().rol !== 'LIMPIEZA'
             const [habs, revs, tiempo] = await Promise.all([
@@ -49,18 +49,29 @@ export function useDashboard(refreshSignal = 0) {
             setHabitaciones(habs)
             setReservas(revs)
             setHOY(tiempo.fecha)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
-            // Si es sesión expirada, no mostrar error:
-            // PrivateRoute ya reacciona al logout() del interceptor
             if (esSesionExpirada(e)) return
             if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            if (id === secuencia.current) setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [])
 
-    useEffect(() => { void cargar() }, [cargar, refreshSignal])
+    useEffect(() => { void cargar(false) }, [cargar, refreshSignal])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
+
+    const refrescar = useCallback(() => cargar(true), [cargar])
 
     // ── Cruce habitación ↔ reserva activa ─────────────────────
     const habitacionesConReserva = useMemo<HabitacionConReserva[]>(() =>
@@ -143,8 +154,8 @@ export function useDashboard(refreshSignal = 0) {
                     )
                 }
             }
-            // Sincronizar fuente de verdad
-            void cargar()
+            // Sincronizar fuente de verdad en segundo plano (sin parpadeo)
+            void cargar(false)
             return actualizada
         } finally {
             setProcesando(null)
@@ -186,9 +197,10 @@ export function useDashboard(refreshSignal = 0) {
     return {
         habitacionesConReserva,
         stats,
-        HOY,                   // ← expuesto para que RoomCard lo use
-        cargando, error, procesando,
+        HOY,
+        cargadoInicial, refrescando, error, procesando,
         cargar,
+        refrescar,
         checkIn, checkOut, cancelar,
         marcarLista,
         onReservaCreada,

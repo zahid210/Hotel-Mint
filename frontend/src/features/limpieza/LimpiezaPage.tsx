@@ -15,41 +15,57 @@ type Filtro = 'TODAS' | 'LIMPIEZA' | 'URGENTES' | 'SALIDAS_HOY' | 'MANTENIMIENTO
 interface Props {
     onMensaje: (msg: string) => void
     refreshSignal?: number
+    activa?: boolean
 }
 
 export const LimpiezaPage = memo(function LimpiezaPage({
     onMensaje,
     refreshSignal = 0,
+    activa = true,
 }: Props) {
     const rol = useAuthStore(s => s.rol)
     const esSupervisor = rol === 'ADMIN' || rol === 'RECEPCIONISTA'
 
-    const [habitaciones, setHabitaciones] = useState<HabitacionOperacion[]>([])
-    const [cargando,     setCargando]     = useState(true)
-    const [error,        setError]        = useState<string | null>(null)
-    const [procesandoId, setProcesandoId] = useState<number | null>(null)
-    const [filtro,       setFiltro]       = useState<Filtro>('LIMPIEZA')
+    const [habitaciones,   setHabitaciones]   = useState<HabitacionOperacion[]>([])
+    const [cargadoInicial, setCargadoInicial] = useState(false)
+    const [refrescando,    setRefrescando]    = useState(false)
+    const [error,          setError]          = useState<string | null>(null)
+    const [procesandoId,   setProcesandoId]   = useState<number | null>(null)
+    const [filtro,         setFiltro]         = useState<Filtro>('LIMPIEZA')
 
     const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
 
-    const cargar = useCallback(async () => {
+    const cargar = useCallback(async (manual = false) => {
         const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
             const data = await habitacionService.listarOperacion()
             if (id !== secuencia.current) return
             setHabitaciones(data)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            if (id === secuencia.current) setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [])
 
-    useEffect(() => { void cargar() }, [cargar, refreshSignal])
+    useEffect(() => { void cargar(false) }, [cargar, refreshSignal])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
 
     const stats = useMemo(() => ({
         limpieza:      habitaciones.filter(h => h.estado === 'LIMPIEZA').length,
@@ -96,7 +112,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                 )
             )
             onMensaje(mensajeExito)
-            void cargar()
+            void cargar(false)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             onMensaje(e instanceof Error ? e.message : 'Error al actualizar la habitación')
@@ -104,10 +120,6 @@ export const LimpiezaPage = memo(function LimpiezaPage({
             setProcesandoId(null)
         }
     }, [onMensaje, cargar])
-
-    if (error) return (
-        <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
-    )
 
     return (
         <div className="flex gap-5 h-full min-h-0">
@@ -140,7 +152,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                     }
                                 }}
                                 className={[
-                                    't-card p-3.5 flex flex-col justify-center transition-all duration-150',
+                                    't-card p-3.5 flex flex-col justify-center transition-[background-color,box-shadow] duration-150',
                                     'cursor-pointer hover:bg-gray-50',
                                     'focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none',
                                     activo ? 'ring-2 ring-brand' : '',
@@ -196,17 +208,21 @@ export const LimpiezaPage = memo(function LimpiezaPage({
 
                     <div className="ml-auto flex gap-2">
                         <ToolbarActions
-                            onRefresh={cargar}
-                            cargando={cargando}
+                            onRefresh={() => cargar(true)}
+                            cargando={refrescando}
                             refreshAriaLabel="Actualizar todo"
                             refreshTitulo="Actualizar todo"
                         />
                     </div>
                 </div>
 
+                {error && (
+                    <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
+                )}
+
                 {/* ── Grid por pisos ────────────────────────────────── */}
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-1">
-                    {cargando && habitaciones.length === 0 ? (
+                    {!cargadoInicial ? (
                         <div className="flex items-center justify-center h-48
                             text-gray-400 text-[13px] gap-2">
                             <span className="w-4 h-4 border-2 border-gray-200
@@ -260,7 +276,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                         })
                     )}
 
-                    {!cargando && pisosConHabitaciones.length > 0 && (
+                    {pisosConHabitaciones.length > 0 && (
                         <p className="text-[11px] text-gray-300 text-center pb-2">
                             Botón &ldquo;✓ Lista&rdquo; = habitación limpiada y disponible
                         </p>

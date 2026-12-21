@@ -1,6 +1,6 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { validarPassword } from '@/lib/password'
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ErrorBanner, ToolbarActions } from '@/components/ui'
 import {
@@ -13,6 +13,7 @@ import { capitalizar, normalizarTexto } from '@/lib/format'
 
 interface Props {
     onMensaje: (texto: string) => void
+    activa?: boolean
 }
 
 const ROLES = ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] as const
@@ -26,11 +27,12 @@ const CONST_ROL: Record<RolState, string> = {
     LIMPIEZA: 'bg-teal-50 text-teal-700 border-teal-200',
 }
 
-export function UsuariosPage({ onMensaje }: Props) {
-    const [usuarios,  setUsuarios]  = useState<Usuario[]>([])
-    const [cargando,  setCargando]  = useState(true)
-    const [error,     setError]     = useState<string | null>(null)
-    const [busqueda,  setBusqueda]  = useState('')
+export function UsuariosPage({ onMensaje, activa = true }: Props) {
+    const [usuarios,       setUsuarios]       = useState<Usuario[]>([])
+    const [cargadoInicial, setCargadoInicial] = useState(false)
+    const [refrescando,    setRefrescando]    = useState(false)
+    const [error,          setError]          = useState<string | null>(null)
+    const [busqueda,       setBusqueda]       = useState('')
 
     const [modalTipo, setModalTipo] = useState<ModalTipo>(null)
     const [seleccion, setSeleccion] = useState<Usuario | null>(null)
@@ -42,20 +44,39 @@ export function UsuariosPage({ onMensaje }: Props) {
     const [guardando, setGuardando] = useState(false)
     const [errorForm, setErrorForm] = useState<string | null>(null)
 
-    const cargar = useCallback(async () => {
+    const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
+
+    const cargar = useCallback(async (manual = false) => {
+        const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
-            setUsuarios(await usuarioService.listar())
+            const data = await usuarioService.listar()
+            if (id !== secuencia.current) return
+            setUsuarios(data)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
+            if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [])
 
-    useEffect(() => { void cargar() }, [cargar])
+    useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
 
     const filtrados = useMemo(() => {
         const q = normalizarTexto(busqueda).trim()
@@ -106,15 +127,15 @@ export function UsuariosPage({ onMensaje }: Props) {
         setGuardando(true)
         setErrorForm(null)
         try {
-            await usuarioService.crear({
+            const creado = await usuarioService.crear({
                 nombre: form.nombre.trim(),
                 username: form.username.trim().toLowerCase(),
                 password: form.password,
                 rol: form.rol,
             })
+            setUsuarios(prev => [...prev, creado])
             onMensaje('Usuario creado')
             setModalTipo(null)
-            await cargar()
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al crear')
@@ -137,10 +158,10 @@ export function UsuariosPage({ onMensaje }: Props) {
                 rol: form.rol,
                 activo: form.activo,
             }
-            await usuarioService.actualizar(seleccion.id, dto)
+            const actualizado = await usuarioService.actualizar(seleccion.id, dto)
+            setUsuarios(prev => prev.map(u => u.id === seleccion.id ? actualizado : u))
             onMensaje('Usuario actualizado')
             setModalTipo(null)
-            await cargar()
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al actualizar')
@@ -168,13 +189,6 @@ export function UsuariosPage({ onMensaje }: Props) {
         }
     }
 
-    if (cargando && usuarios.length === 0) return (
-        <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
-            Cargando usuarios...
-        </div>
-    )
-
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
 
@@ -191,19 +205,24 @@ export function UsuariosPage({ onMensaje }: Props) {
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar().then(() => onMensaje('Usuarios actualizados'))}
-                    cargando={cargando}
+                    onRefresh={() => cargar(true).then(() => onMensaje('Usuarios actualizados'))}
+                    cargando={refrescando}
                     refreshAriaLabel="Actualizar usuarios"
                     crear={{ onClick: abrirCrear, label: '+ Usuario' }}
                 />
             </div>
 
             {error && (
-                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
             <div className="flex-1 min-h-0 overflow-auto t-card">
-                {filtrados.length === 0 ? (
+                {!cargadoInicial ? (
+                    <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                        <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
+                        Cargando usuarios...
+                    </div>
+                ) : filtrados.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <div className="text-3xl opacity-10">○</div>
                         <div className="text-[13px]">No hay usuarios</div>

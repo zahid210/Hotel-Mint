@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, memo } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
+import { useIsDesktop } from '@/lib/useIsDesktop'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useDashboard } from './hooks/useDashboard'
 import { RoomCard } from './components/RoomCard'
@@ -13,19 +14,23 @@ interface Props {
     onNuevaReserva: () => void
     onMensaje: (msg: string) => void
     refreshSignal?: number
+    activa?: boolean
 }
 
 export const DashboardPage = memo(function DashboardPage({
     onNuevaReserva,
     onMensaje,
     refreshSignal = 0,
+    activa = true,
 }: Props) {
     const {
         habitacionesConReserva,
-        stats, HOY, cargando, error, procesando,
-        cargar, checkIn, checkOut, cancelar,
+        stats, HOY, cargadoInicial, refrescando, error, procesando,
+        cargar, refrescar, checkIn, checkOut, cancelar,
         marcarLista,
-    } = useDashboard(refreshSignal)
+    } = useDashboard(refreshSignal, activa)
+
+    const esDesktop = useIsDesktop()
 
     const rol       = useAuthStore(s => s.rol)
     const esLimpieza = rol === 'LIMPIEZA'
@@ -86,10 +91,6 @@ export const DashboardPage = memo(function DashboardPage({
         return actualizada
     }, [cancelar, onMensaje])
 
-    if (error) return (
-        <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
-    )
-
     return (
         <div className="flex gap-5 h-full min-h-0">
 
@@ -128,7 +129,7 @@ export const DashboardPage = memo(function DashboardPage({
                                     }
                                     : undefined}
                                 className={[
-                                    't-card p-3.5 flex flex-col justify-center transition-all duration-150',
+                                    't-card p-3.5 flex flex-col justify-center transition-[background-color,box-shadow] duration-150',
                                     s.filtro ? 'cursor-pointer hover:bg-gray-50' : '',
                                     s.filtro ? 'focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none' : '',
                                     activo ? 'ring-2 ring-brand' : '',
@@ -181,8 +182,8 @@ export const DashboardPage = memo(function DashboardPage({
 
                     <div className="ml-auto flex gap-2">
                         <ToolbarActions
-                            onRefresh={cargar}
-                            cargando={cargando}
+                            onRefresh={refrescar}
+                            cargando={refrescando}
                             refreshAriaLabel="Actualizar todo"
                             refreshTitulo="Actualizar todo"
                             crear={!esLimpieza
@@ -192,9 +193,13 @@ export const DashboardPage = memo(function DashboardPage({
                     </div>
                 </div>
 
+                {error && (
+                    <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
+                )}
+
                 {/* ── Grid por pisos ────────────────────────────────── */}
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-1">
-                    {cargando && habitacionesConReserva.length === 0 ? (
+                    {!cargadoInicial ? (
                         <div className="flex items-center justify-center h-48
                             text-gray-400 text-[13px] gap-2">
               <span className="w-4 h-4 border-2 border-gray-200
@@ -250,7 +255,7 @@ export const DashboardPage = memo(function DashboardPage({
                         })
                     )}
 
-                    {!cargando && pisosConHabitaciones.length > 0 && (
+                    {pisosConHabitaciones.length > 0 && (
                         <p className="text-[11px] text-gray-300 text-center pb-2">
                             {esLimpieza
                                 ? 'Botón "✓ Lista" = habitación limpiada y disponible'
@@ -261,12 +266,11 @@ export const DashboardPage = memo(function DashboardPage({
             </div>
 
             {/* ════════════════════════════════════════════════════
-    PANEL LATERAL
+    PANEL LATERAL (montado solo en el breakpoint activo)
 ══════════════════════════════════════════════════════ */}
             {seleccionada?.reservaActiva && (
-                <>
-                    <div className="hidden lg:block flex-shrink-0
-                    animate-[slideIn_0.2s_ease]">
+                esDesktop ? (
+                    <div className="flex-shrink-0 animate-[slideIn_0.2s_ease]">
                         <ReservaDetailPanel
                             reserva={seleccionada.reservaActiva}
                             procesando={procesando}
@@ -278,7 +282,7 @@ export const DashboardPage = memo(function DashboardPage({
                             onMensaje={onMensaje}
                         />
                     </div>
-
+                ) : (
                     <BottomSheet
                         ariaLabel={`Detalle de la reserva en habitación ${seleccionada.reservaActiva.habitacionNumero}`}
                         onCerrar={() => setSeleccionadaId(null)}
@@ -294,7 +298,7 @@ export const DashboardPage = memo(function DashboardPage({
                             onMensaje={onMensaje}
                         />
                     </BottomSheet>
-                </>
+                )
             )}
         </div>
     )

@@ -8,9 +8,14 @@ const PAGE_SIZE = 20
 
 const ENTIDADES = ['', 'Reserva', 'Habitacion', 'Pago', 'Pedido', 'MenuItem', 'Usuario', 'SesionUsuario']
 
-export function AuditoriasPage() {
+interface Props {
+    activa?: boolean
+}
+
+export function AuditoriasPage({ activa = true }: Props) {
     const [registros,        setRegistros]        = useState<AuditoriaRegistro[]>([])
-    const [cargando,         setCargando]         = useState(true)
+    const [cargadoInicial,   setCargadoInicial]   = useState(false)
+    const [refrescando,      setRefrescando]      = useState(false)
     const [error,            setError]            = useState<string | null>(null)
     const [entidad,          setEntidad]          = useState('')
     const [busqueda,         setBusqueda]         = useState('')
@@ -20,6 +25,8 @@ export function AuditoriasPage() {
     const [totalElements,    setTotalElements]    = useState(0)
 
     const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -28,14 +35,14 @@ export function AuditoriasPage() {
                 if (prev !== texto) setPage(0)
                 return texto
             })
-        }, 300)
+        }, 250)
         return () => window.clearTimeout(timer)
     }, [busqueda])
 
-    const cargar = useCallback(async () => {
+    const cargar = useCallback(async (manual = false) => {
         const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
             const data = await auditoriaService.listar({
                 page,
@@ -47,23 +54,27 @@ export function AuditoriasPage() {
             setRegistros(data.content)
             setTotalPages(data.totalPages)
             setTotalElements(data.totalElements)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            if (id === secuencia.current) setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [page, entidad, busquedaAplicada])
 
-    useEffect(() => { void cargar() }, [cargar])
+    useEffect(() => { void cargar(false) }, [cargar])
 
-    if (cargando && registros.length === 0) return (
-        <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
-            Cargando auditoría...
-        </div>
-    )
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
 
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
@@ -90,18 +101,23 @@ export function AuditoriasPage() {
                 />
 
                 <RefreshButton
-                    onClick={cargar}
-                    cargando={cargando}
+                    onClick={() => cargar(true)}
+                    cargando={refrescando}
                     ariaLabel="Actualizar auditoría"
                 />
             </div>
 
             {error && (
-                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
             <div className="flex-1 min-h-0 overflow-auto t-card">
-                {registros.length === 0 ? (
+                {!cargadoInicial ? (
+                    <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                        <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
+                        Cargando auditoría...
+                    </div>
+                ) : registros.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <div className="text-3xl opacity-10">○</div>
                         <div className="text-[13px]">Sin registros de auditoría</div>
@@ -154,7 +170,7 @@ export function AuditoriasPage() {
                     <button
                         type="button"
                         onClick={() => setPage(p => Math.max(0, p - 1))}
-                        disabled={page === 0 || cargando}
+                        disabled={page === 0}
                         className="t-btn-ghost text-[11px] disabled:opacity-30"
                     >
                         Anterior
@@ -162,7 +178,7 @@ export function AuditoriasPage() {
                     <button
                         type="button"
                         onClick={() => setPage(p => p + 1)}
-                        disabled={page + 1 >= totalPages || cargando}
+                        disabled={page + 1 >= totalPages}
                         className="t-btn-ghost text-[11px] disabled:opacity-30"
                     >
                         Siguiente

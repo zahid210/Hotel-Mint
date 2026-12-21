@@ -28,12 +28,14 @@ const nuevaClavePedido = () =>
 
 interface Props {
     onMensaje: (texto: string) => void
+    activa?: boolean
 }
 
-export function PedidosPage({ onMensaje }: Props) {
+export function PedidosPage({ onMensaje, activa = true }: Props) {
     const [pedidos,          setPedidos]          = useState<Pedido[]>([])
     const [stats,            setStats]            = useState<PedidoStats>(STATS_VACIAS)
-    const [cargando,         setCargando]         = useState(true)
+    const [cargadoInicial,   setCargadoInicial]   = useState(false)
+    const [refrescando,      setRefrescando]      = useState(false)
     const [error,            setError]            = useState<string | null>(null)
     const [filtro,           setFiltro]           = useState<Filtro>('TODOS')
     const [busqueda,         setBusqueda]         = useState('')
@@ -44,17 +46,19 @@ export function PedidosPage({ onMensaje }: Props) {
     const [accionId,         setAccionId]         = useState<string | null>(null)
     const [pedidoACancelar,  setPedidoACancelar]  = useState<Pedido | null>(null)
 
-    const [modalAbierto, setModalAbierto] = useState(false)
-    const [reservas,     setReservas]     = useState<Reserva[]>([])
-    const [menu,         setMenu]         = useState<MenuItem[]>([])
-    const [reservaSel,   setReservaSel]   = useState<string>('')
-    const [cantidades,   setCantidades]   = useState<Record<number, number>>({})
-    const [notas,        setNotas]        = useState('')
+    const [modalAbierto,     setModalAbierto]     = useState(false)
+    const [reservas,         setReservas]         = useState<Reserva[]>([])
+    const [menu,             setMenu]             = useState<MenuItem[]>([])
+    const [reservaSel,       setReservaSel]       = useState<string>('')
+    const [cantidades,       setCantidades]       = useState<Record<number, number>>({})
+    const [notas,            setNotas]            = useState('')
     const [guardando,        setGuardando]        = useState(false)
     const [errorForm,        setErrorForm]        = useState<string | null>(null)
     const [busquedaProducto, setBusquedaProducto] = useState('')
 
     const secuencia = useRef(0)
+    const yaCargoRef = useRef(false)
+    const prevActivaRef = useRef(activa)
     const idempotencyKeyRef = useRef<string>(nuevaClavePedido())
 
     useEffect(() => {
@@ -64,14 +68,14 @@ export function PedidosPage({ onMensaje }: Props) {
                 if (prev !== texto) setPage(0)
                 return texto
             })
-        }, 300)
+        }, 250)
         return () => window.clearTimeout(timer)
     }, [busqueda])
 
-    const cargar = useCallback(async () => {
+    const cargar = useCallback(async (manual = false) => {
         const id = ++secuencia.current
         try {
-            setCargando(true)
+            if (manual) setRefrescando(true)
             setError(null)
             const [pagina, estadisticas] = await Promise.all([
                 pedidoService.listarPaginado({
@@ -87,25 +91,36 @@ export function PedidosPage({ onMensaje }: Props) {
             setTotalPages(pagina.totalPages)
             setTotalElements(pagina.totalElements)
             setStats(estadisticas)
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             if (id !== secuencia.current) return
             setError(e instanceof Error ? e.message : 'Error de conexión')
+            yaCargoRef.current = true
+            setCargadoInicial(true)
         } finally {
-            if (id === secuencia.current) setCargando(false)
+            if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [page, filtro, busquedaAplicada])
 
-    useEffect(() => { void cargar() }, [cargar])
+    useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            void cargar(false)
+        }
+        prevActivaRef.current = activa
+    }, [activa, cargar])
 
     const cambiarFiltro = (nuevo: Filtro) => {
         setFiltro(nuevo)
         setPage(0)
     }
 
-    const recargarDesdeInicio = useCallback(async () => {
+    const sincronizarDesdeInicio = useCallback(() => {
         if (page === 0) {
-            await cargar()
+            void cargar(false)
         } else {
             setPage(0)
         }
@@ -161,7 +176,7 @@ export function PedidosPage({ onMensaje }: Props) {
         setGuardando(true)
         setErrorForm(null)
         try {
-            await pedidoService.crear(
+            const creado = await pedidoService.crear(
                 {
                     reservaId: reservaSel,
                     items,
@@ -171,8 +186,17 @@ export function PedidosPage({ onMensaje }: Props) {
             )
             idempotencyKeyRef.current = nuevaClavePedido()
             setModalAbierto(false)
+            setStats(prev => ({
+                ...prev,
+                todos: prev.todos + 1,
+                pendiente: prev.pendiente + 1,
+            }))
+            if (page === 0 && !busquedaAplicada && (filtro === 'TODOS' || filtro === 'PENDIENTE')) {
+                setPedidos(prev => [creado, ...prev].slice(0, PAGE_SIZE))
+                setTotalElements(prev => prev + 1)
+            }
             onMensaje('Pedido registrado — pendiente de entrega')
-            await recargarDesdeInicio()
+            sincronizarDesdeInicio()
         } catch (err: unknown) {
             if (esSesionExpirada(err)) return
             setErrorForm(err instanceof Error ? err.message : 'Error al registrar pedido')
@@ -184,8 +208,14 @@ export function PedidosPage({ onMensaje }: Props) {
     const cambiarEstado = async (pedido: Pedido, nuevo: Pedido['estado']) => {
         setAccionId(pedido.id)
         try {
-            await pedidoService.cambiarEstado(pedido.id, nuevo)
+            const actualizado = await pedidoService.cambiarEstado(pedido.id, nuevo)
             setPedidoACancelar(null)
+            setPedidos(prev => {
+                if (filtro !== 'TODOS' && actualizado.estado !== filtro) {
+                    return prev.filter(p => p.id !== pedido.id)
+                }
+                return prev.map(p => p.id === pedido.id ? actualizado : p)
+            })
             onMensaje(
                 nuevo === 'ENTREGADO'
                     ? 'Pedido entregado — se sumó al consumo de la reserva'
@@ -193,7 +223,7 @@ export function PedidosPage({ onMensaje }: Props) {
                         ? ' — se quitó del consumo'
                         : '')
             )
-            await recargarDesdeInicio()
+            void cargar(false)
         } catch (e: unknown) {
             if (!esSesionExpirada(e)) {
                 setPedidoACancelar(null)
@@ -212,13 +242,6 @@ export function PedidosPage({ onMensaje }: Props) {
             normalizarTexto(m.descripcion).includes(q)
         )
     }, [menu, busquedaProducto])
-
-    if (cargando && pedidos.length === 0) return (
-        <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
-            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
-            Cargando pedidos...
-        </div>
-    )
 
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
@@ -270,19 +293,24 @@ export function PedidosPage({ onMensaje }: Props) {
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar().then(() => onMensaje('Pedidos actualizados'))}
-                    cargando={cargando}
+                    onRefresh={() => cargar(true).then(() => onMensaje('Pedidos actualizados'))}
+                    cargando={refrescando}
                     refreshAriaLabel="Actualizar pedidos"
                     crear={{ onClick: () => void abrirNuevo(), label: '+ Pedido' }}
                 />
             </div>
 
             {error && (
-                <ErrorBanner onRetry={() => void cargar()}>{error}</ErrorBanner>
+                <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
             <div className="flex-1 min-h-0 overflow-auto t-card">
-                {pedidos.length === 0 ? (
+                {!cargadoInicial ? (
+                    <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                        <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
+                        Cargando pedidos...
+                    </div>
+                ) : pedidos.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <div className="text-3xl opacity-10">○</div>
                         <div className="text-[13px]">No hay pedidos</div>
@@ -383,7 +411,7 @@ export function PedidosPage({ onMensaje }: Props) {
                     <button
                         type="button"
                         onClick={() => setPage(p => Math.max(0, p - 1))}
-                        disabled={page === 0 || cargando}
+                        disabled={page === 0}
                         className="t-btn-ghost text-[11px] disabled:opacity-30"
                     >
                         Anterior
@@ -391,7 +419,7 @@ export function PedidosPage({ onMensaje }: Props) {
                     <button
                         type="button"
                         onClick={() => setPage(p => p + 1)}
-                        disabled={page + 1 >= totalPages || cargando}
+                        disabled={page + 1 >= totalPages}
                         className="t-btn-ghost text-[11px] disabled:opacity-30"
                     >
                         Siguiente
