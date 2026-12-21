@@ -1,12 +1,13 @@
 package com.hotel.backoffice.service;
 
+import com.hotel.backoffice.config.CacheConfig;
 import com.hotel.backoffice.dto.response.ReporteDTO.*;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.repository.HabitacionRepository;
-import com.hotel.backoffice.repository.PedidoRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,7 +21,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class ReporteService {
 
@@ -28,13 +28,24 @@ public class ReporteService {
 
     private final ReservaRepository    reservaRepo;
     private final HabitacionRepository habitacionRepo;
-    private final PedidoRepository     pedidoRepo;
+    private final HabitacionService    habitacionService;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
     public record NochesEIngreso(long nochesEnPeriodo, BigDecimal ingresoEnPeriodo) {}
 
-    // ── Reporte completo por rango de fechas ──────────────────
+    @Autowired
+    public ReporteService(
+            ReservaRepository reservaRepo,
+            HabitacionRepository habitacionRepo,
+            HabitacionService habitacionService) {
+        this.reservaRepo = reservaRepo;
+        this.habitacionRepo = habitacionRepo;
+        this.habitacionService = habitacionService;
+    }
+
+    // ── Reporte completo por rango de fechas (cacheado con evicción en mutaciones) ──
+    @Cacheable(value = CacheConfig.CACHE_REPORTES, key = "#inicio.toString() + '_' + #fin.toString()")
     public ReporteCompleto generarReporte(LocalDate inicio, LocalDate fin) {
         if (inicio.isAfter(fin)) {
             throw new IllegalArgumentException(
@@ -51,28 +62,33 @@ public class ReporteService {
         LocalDateTime inicioDt = inicio.atStartOfDay();
         LocalDateTime finExclusivoDt = fin.plusDays(1).atStartOfDay();
 
-        List<Reserva> enPeriodo   = reservaRepo.findEnPeriodo(inicio, fin, inicioDt);
-        int           totalHabs   = (int) habitacionRepo.count();
-        int           diasPeriodo = (int) spanDias;
+        List<Reserva> enPeriodo = reservaRepo.findEnPeriodo(inicio, fin, inicioDt);
 
-        // Filtrar reservas que realmente tienen al menos 1 noche en el período
+        Map<String, Long> habsPorTipo = habitacionService != null
+                ? habitacionService.contarPorTipo()
+                : habitacionRepo.countPorTipo().stream()
+                        .collect(Collectors.toMap(
+                                fila -> ((Enum<?>) fila[0]).name(),
+                                fila -> (Long) fila[1]
+                        ));
+        int totalHabs = (int) habsPorTipo.values().stream().mapToLong(Long::longValue).sum();
+        int diasPeriodo = (int) spanDias;
+
+        // Precalcular noches e ingreso por reserva una sola vez (evita recalcular ~6x)
+        Map<UUID, NochesEIngreso> calculos = new HashMap<>(enPeriodo.size() * 2);
+        for (Reserva r : enPeriodo) {
+            calculos.put(r.getId(), calcularNochesEIngreso(r, inicio, fin));
+        }
+
         List<Reserva> activasConNoches = enPeriodo.stream()
-                .filter(r -> calcularNochesEIngreso(r, inicio, fin).nochesEnPeriodo() > 0)
+                .filter(r -> calculos.get(r.getId()).nochesEnPeriodo() > 0)
                 .toList();
 
-        // Checkouts cobrados que tuvieron noches o checkout (con consumo) en el período
         List<Reserva> facturadas = enPeriodo.stream()
                 .filter(r -> r.getEstado() == EstadoReserva.CHECKOUT)
-                .filter(r -> calcularNochesEIngreso(r, inicio, fin).nochesEnPeriodo() > 0
+                .filter(r -> calculos.get(r.getId()).nochesEnPeriodo() > 0
                         || checkoutEnPeriodo(r, inicioDt, finExclusivoDt))
                 .toList();
-
-        // Capacidad por tipo de habitación (para ocupación por tipo)
-        Map<String, Long> habsPorTipo = habitacionRepo.countPorTipo().stream()
-                .collect(Collectors.toMap(
-                        fila -> ((Enum<?>) fila[0]).name(),
-                        fila -> (Long) fila[1]
-                ));
 
         return new ReporteCompleto(
                 inicio.format(FMT),
@@ -80,11 +96,11 @@ public class ReporteService {
                 calcularResumen(
                         reservaRepo.countActivasEnPeriodo(inicio, fin),
                         reservaRepo.countCanceladasEnPeriodo(inicio, fin),
-                        facturadas, activasConNoches, totalHabs, inicio, fin, diasPeriodo,
+                        facturadas, activasConNoches, calculos, totalHabs, diasPeriodo,
                         inicioDt, finExclusivoDt),
                 calcularOcupacionPorDia(activasConNoches, facturadas, totalHabs, inicio, fin, inicioDt, finExclusivoDt),
-                calcularRendimientoPorTipo(facturadas, activasConNoches, habsPorTipo, diasPeriodo, inicio, fin, inicioDt, finExclusivoDt),
-                calcularTopHabitaciones(facturadas, inicio, fin, inicioDt, finExclusivoDt),
+                calcularRendimientoPorTipo(facturadas, activasConNoches, calculos, habsPorTipo, diasPeriodo, inicioDt, finExclusivoDt),
+                calcularTopHabitaciones(facturadas, calculos, inicioDt, finExclusivoDt),
                 totalHabs
         );
     }
@@ -100,31 +116,28 @@ public class ReporteService {
         return r.getTotalConsumo() != null ? r.getTotalConsumo() : BigDecimal.ZERO;
     }
 
-    // ── Resumen del período ───────────────────────────────────
+    // ── Resumen del período (fuente única de verdad unificada con las demás secciones) ──
     private ResumenPeriodo calcularResumen(
             long reservasActivas,
             long cancelaciones,
             List<Reserva> facturadas,
             List<Reserva> enPeriodo,
+            Map<UUID, NochesEIngreso> calculos,
             int totalHabs,
-            LocalDate inicio,
-            LocalDate fin,
             int diasPeriodo,
             LocalDateTime inicioDt,
             LocalDateTime finExclusivoDt) {
 
         long nochesVendidas = 0;
         BigDecimal ingresoHabitaciones = BigDecimal.ZERO;
+        BigDecimal ingresoConsumo = BigDecimal.ZERO;
 
         for (Reserva r : facturadas) {
-            NochesEIngreso ni = calcularNochesEIngreso(r, inicio, fin);
+            NochesEIngreso ni = calculos.get(r.getId());
             nochesVendidas += ni.nochesEnPeriodo();
             ingresoHabitaciones = ingresoHabitaciones.add(ni.ingresoEnPeriodo());
+            ingresoConsumo = ingresoConsumo.add(consumoEnPeriodo(r, inicioDt, finExclusivoDt));
         }
-
-        // Consumo de servicio de habitación servido (ENTREGADO) en el período
-        BigDecimal ingresoConsumo = pedidoRepo.sumarConsumoEntre(inicioDt, finExclusivoDt);
-        if (ingresoConsumo == null) ingresoConsumo = BigDecimal.ZERO;
 
         BigDecimal ingresoTotal = ingresoHabitaciones.add(ingresoConsumo).setScale(2, RoundingMode.HALF_UP);
 
@@ -132,10 +145,9 @@ public class ReporteService {
                 ? ingresoTotal.divide(BigDecimal.valueOf(nochesVendidas), 2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
 
-        // Ocupación real: noches efectivas de CHECKIN y CHECKOUT dentro del período
         long ocupacionesTotales = enPeriodo.stream()
                 .filter(r -> r.getEstado() == EstadoReserva.CHECKIN || r.getEstado() == EstadoReserva.CHECKOUT)
-                .mapToLong(r -> calcularNochesEIngreso(r, inicio, fin).nochesEnPeriodo())
+                .mapToLong(r -> calculos.get(r.getId()).nochesEnPeriodo())
                 .sum();
 
         double ocupacionPromedio = totalHabs > 0 && diasPeriodo > 0
@@ -209,7 +221,6 @@ public class ReporteService {
             }
         }
 
-        // Atribuir consumo de servicio de habitación al día exacto del checkout
         for (Reserva r : facturadas) {
             BigDecimal consumo = consumoEnPeriodo(r, inicioDt, finExclusivoDt);
             if (consumo.signum() > 0 && r.getCheckoutReal() != null) {
@@ -249,10 +260,9 @@ public class ReporteService {
     private List<RendimientoTipo> calcularRendimientoPorTipo(
             List<Reserva> facturadas,
             List<Reserva> enPeriodo,
+            Map<UUID, NochesEIngreso> calculos,
             Map<String, Long> habsPorTipo,
             int diasPeriodo,
-            LocalDate inicio,
-            LocalDate fin,
             LocalDateTime inicioDt,
             LocalDateTime finExclusivoDt) {
 
@@ -261,7 +271,7 @@ public class ReporteService {
             if (r.getEstado() != EstadoReserva.CHECKIN && r.getEstado() != EstadoReserva.CHECKOUT) {
                 continue;
             }
-            long noches = calcularNochesEIngreso(r, inicio, fin).nochesEnPeriodo();
+            long noches = calculos.get(r.getId()).nochesEnPeriodo();
             if (noches == 0) continue;
 
             String tipo = r.getHabitacion().getTipo().name();
@@ -271,7 +281,6 @@ public class ReporteService {
         Map<String, List<Reserva>> porTipo = facturadas.stream()
                 .collect(Collectors.groupingBy(r -> r.getHabitacion().getTipo().name()));
 
-        // Incluye tanto tipos con ingresos facturados como tipos con ocupación CHECKIN activa
         Set<String> tipos = new LinkedHashSet<>(porTipo.keySet());
         tipos.addAll(nochesOcupPorTipo.keySet());
 
@@ -282,7 +291,7 @@ public class ReporteService {
                     long noches = 0;
                     BigDecimal ingreso = BigDecimal.ZERO;
                     for (Reserva r : lista) {
-                        NochesEIngreso ni = calcularNochesEIngreso(r, inicio, fin);
+                        NochesEIngreso ni = calculos.get(r.getId());
                         noches += ni.nochesEnPeriodo();
                         ingreso = ingreso.add(ni.ingresoEnPeriodo())
                                 .add(consumoEnPeriodo(r, inicioDt, finExclusivoDt));
@@ -311,8 +320,7 @@ public class ReporteService {
     // ── Top habitaciones más rentables ────────────────────────
     private List<HabitacionTop> calcularTopHabitaciones(
             List<Reserva> facturadas,
-            LocalDate inicio,
-            LocalDate fin,
+            Map<UUID, NochesEIngreso> calculos,
             LocalDateTime inicioDt,
             LocalDateTime finExclusivoDt) {
 
@@ -326,7 +334,7 @@ public class ReporteService {
                     long noches = 0;
                     BigDecimal ingreso = BigDecimal.ZERO;
                     for (Reserva r : lista) {
-                        NochesEIngreso ni = calcularNochesEIngreso(r, inicio, fin);
+                        NochesEIngreso ni = calculos.get(r.getId());
                         noches += ni.nochesEnPeriodo();
                         ingreso = ingreso.add(ni.ingresoEnPeriodo())
                                 .add(consumoEnPeriodo(r, inicioDt, finExclusivoDt));
@@ -350,10 +358,8 @@ public class ReporteService {
         LocalDate entrada = r.getFechaEntrada();
         LocalDate salida = resolverSalidaEfectiva(r);
 
-        // Noches totales de la estancia
         long nochesTotales = Math.max(1, ChronoUnit.DAYS.between(entrada, salida));
 
-        // Rango del período semiabierto: [inicio, finExclusivo)
         LocalDate finExclusivo = fin.plusDays(1);
         LocalDate desde = entrada.isBefore(inicio) ? inicio : entrada;
         LocalDate hasta = salida.isAfter(finExclusivo) ? finExclusivo : salida;

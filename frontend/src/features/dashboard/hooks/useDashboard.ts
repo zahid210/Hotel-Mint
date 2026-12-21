@@ -32,6 +32,8 @@ export function useDashboard(refreshSignal = 0, activa = true) {
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
+    const dirtyRef = useRef(false)
 
     // ── Carga paralela: habitaciones + reservas + tiempo ─────
     const cargar = useCallback(async (manual = false) => {
@@ -62,10 +64,22 @@ export function useDashboard(refreshSignal = 0, activa = true) {
         }
     }, [])
 
-    useEffect(() => { void cargar(false) }, [cargar, refreshSignal])
+    useEffect(() => { void cargar(false) }, [cargar])
+
+    // Evita recargas en pestañas ocultas: marca sucio y sincroniza al volver a estar activa
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) {
+            void cargar(false)
+        } else {
+            dirtyRef.current = true
+        }
+    }, [refreshSignal, activa, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
+            dirtyRef.current = false
             void cargar(false)
         }
         prevActivaRef.current = activa

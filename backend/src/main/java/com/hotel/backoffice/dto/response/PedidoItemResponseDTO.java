@@ -12,10 +12,13 @@ public record PedidoItemResponseDTO(
         BigDecimal  subtotal
 ) {
     public static PedidoItemResponseDTO from(PedidoItem i) {
+        String nombre = i.getNombreItem() != null
+                ? i.getNombreItem()
+                : i.getMenuItem().getNombre();
         return new PedidoItemResponseDTO(
                 i.getId(),
                 i.getMenuItem().getId(),
-                i.getMenuItem().getNombre(),
+                nombre,
                 i.getCantidad(),
                 i.getPrecioUnitario(),
                 i.getSubtotal()

@@ -122,7 +122,7 @@ export function ConfirmModal({
     onCancelar: () => void
 }) {
     return (
-        <Modal abierto={abierto} titulo={titulo} onCerrar={onCancelar}>
+        <Modal abierto={abierto} titulo={titulo} onCerrar={procesando ? () => undefined : onCancelar}>
             <div className="space-y-5">
                 <p className="text-[13px] text-gray-600 leading-relaxed">
                     {mensaje}

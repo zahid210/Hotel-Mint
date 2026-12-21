@@ -28,11 +28,6 @@ public class Pedido {
     @JoinColumn(name = "reserva_id", nullable = false)
     private Reserva reserva;
 
-    // Habitación denormalizada para listados rápidos sin joins
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "habitacion_id", nullable = false)
-    private Habitacion habitacion;
-
     // Quién registró el pedido (recepcionista/admin)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "usuario_id", nullable = false)

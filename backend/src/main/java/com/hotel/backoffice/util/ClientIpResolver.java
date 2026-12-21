@@ -16,23 +16,29 @@ public final class ClientIpResolver {
     private ClientIpResolver() {}
 
     public static String getClientIp(HttpServletRequest request) {
+        return getClientIp(request, true);
+    }
+
+    public static String getClientIp(HttpServletRequest request, boolean trustProxyHeaders) {
         if (request == null) return "unknown";
 
-        // Prioriza X-Real-IP (fijada por Nginx con $remote_addr)
-        String xRealIp = sanitize(request.getHeader("X-Real-IP"));
-        if (xRealIp != null) {
-            return xRealIp;
-        }
+        if (trustProxyHeaders) {
+            // Prioriza X-Real-IP (fijada por proxy inverso confiable)
+            String xRealIp = sanitize(request.getHeader("X-Real-IP"));
+            if (xRealIp != null) {
+                return xRealIp;
+            }
 
-        // En X-Forwarded-For, toma el último salto confiable (añadido por el proxy),
-        // nunca el primer valor que puede ser falsificado por el cliente.
-        String xForwardedFor = request.getHeader("X-Forwarded-For");
-        if (xForwardedFor != null && !xForwardedFor.isBlank()) {
-            String[] partes = xForwardedFor.split(",");
-            for (int i = partes.length - 1; i >= 0; i--) {
-                String candidate = sanitize(partes[i]);
-                if (candidate != null) {
-                    return candidate;
+            // En X-Forwarded-For, toma el último salto confiable (añadido por el proxy),
+            // nunca el primer valor que puede ser falsificado por el cliente.
+            String xForwardedFor = request.getHeader("X-Forwarded-For");
+            if (xForwardedFor != null && !xForwardedFor.isBlank()) {
+                String[] partes = xForwardedFor.split(",");
+                for (int i = partes.length - 1; i >= 0; i--) {
+                    String candidate = sanitize(partes[i]);
+                    if (candidate != null) {
+                        return candidate;
+                    }
                 }
             }
         }

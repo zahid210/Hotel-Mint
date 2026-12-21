@@ -21,6 +21,7 @@ public class HabitacionController {
     private final HabitacionService service;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPCIONISTA')")
     public ResponseEntity<List<HabitacionResponseDTO>> listar() {
         return ResponseEntity.ok(service.listarTodas());
     }
@@ -31,6 +32,7 @@ public class HabitacionController {
     }
 
     @GetMapping("/libres")
+    @PreAuthorize("hasAnyRole('ADMIN', 'RECEPCIONISTA')")
     public ResponseEntity<List<HabitacionResponseDTO>> listarLibres() {
         return ResponseEntity.ok(service.listarLibres());
     }

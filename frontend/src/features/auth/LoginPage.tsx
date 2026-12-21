@@ -95,12 +95,20 @@ export function LoginPage({ onLogin }: Props) {
                 password: data.password,
             })
             if (res.rol !== accesoSel.rol) {
-                try {
-                    await authService.logout()
-                } catch {
-                    // Limpieza silenciosa si el logout falla
+                let logoutOk = false
+                for (let intento = 0; intento < 2 && !logoutOk; intento++) {
+                    try {
+                        await authService.logout()
+                        logoutOk = true
+                    } catch {
+                        // Reintenta una vez en caso de fallo transitorio
+                    }
                 }
-                setError(`Esta cuenta no corresponde al acceso de ${accesoSel.titulo}.`)
+                setError(
+                    logoutOk
+                        ? `Esta cuenta no corresponde al acceso de ${accesoSel.titulo}.`
+                        : `Esta cuenta no corresponde al acceso de ${accesoSel.titulo}. No se pudo cerrar la sesión remota; recarga la página antes de reintentar.`
+                )
                 return
             }
             setAuth(res.username, res.nombre, res.rol)
@@ -307,6 +315,7 @@ export function LoginPage({ onLogin }: Props) {
                                         id="username"
                                         {...register('username', {
                                             required: 'El usuario es obligatorio',
+                                            validate: v => v.trim().length > 0 || 'El usuario es obligatorio',
                                         })}
                                         type="text"
                                         placeholder="nombre.usuario"

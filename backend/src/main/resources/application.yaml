@@ -7,8 +7,8 @@ spring:
     password: ${DATABASE_PASSWORD:}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
-      maximum-pool-size: 5
-      minimum-idle: 1
+      maximum-pool-size: 12
+      minimum-idle: 2
       connection-timeout: 30000
       idle-timeout: 600000
       max-lifetime: 1800000
@@ -43,6 +43,8 @@ app:
     cookie-secure: ${JWT_COOKIE_SECURE:false}
     cookie-same-site: ${JWT_COOKIE_SAME_SITE:Strict}
   timezone: ${APP_TIMEZONE:America/Lima}
+  security:
+    trust-proxy-headers: ${TRUST_PROXY_HEADERS:false}
   admin:
     username: ${APP_ADMIN_USERNAME:admin}
     nombre:   ${APP_ADMIN_NOMBRE:Zahid Matos}

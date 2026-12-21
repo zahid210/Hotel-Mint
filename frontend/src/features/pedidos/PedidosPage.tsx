@@ -57,7 +57,9 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
     const [errorForm,        setErrorForm]        = useState<string | null>(null)
     const [busquedaProducto, setBusquedaProducto] = useState('')
 
+    const [cargandoModal, setCargandoModal] = useState(false)
     const secuencia = useRef(0)
+    const secuenciaModal = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
     const idempotencyKeyRef = useRef<string>(nuevaClavePedido())
@@ -73,43 +75,55 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
         return () => window.clearTimeout(timer)
     }, [busqueda])
 
-    const cargar = useCallback(async (manual = false) => {
+    const cargarStats = useCallback(async () => {
+        try {
+            const estadisticas = await pedidoService.estadisticas()
+            setStats(estadisticas)
+        } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
+        }
+    }, [])
+
+    const cargar = useCallback(async (manual = false, incluirStats = false): Promise<boolean> => {
         const id = ++secuencia.current
         try {
             if (manual) setRefrescando(true)
             setError(null)
-            const [pagina, estadisticas] = await Promise.all([
+            const [pagina] = await Promise.all([
                 pedidoService.listarPaginado({
                     page,
                     size:   PAGE_SIZE,
                     estado: filtro === 'TODOS' ? undefined : filtro,
                     q:      busquedaAplicada,
                 }),
-                pedidoService.estadisticas(),
+                incluirStats ? cargarStats() : Promise.resolve(),
             ])
-            if (id !== secuencia.current) return
+            if (id !== secuencia.current) return false
             setPedidos(pagina.content)
             setTotalPages(pagina.totalPages)
             setTotalElements(pagina.totalElements)
-            setStats(estadisticas)
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return true
         } catch (e: unknown) {
-            if (esSesionExpirada(e)) return
-            if (id !== secuencia.current) return
+            if (esSesionExpirada(e)) return false
+            if (id !== secuencia.current) return false
             setError(e instanceof Error ? e.message : 'Error de conexión')
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return false
         } finally {
             if (id === secuencia.current && manual) setRefrescando(false)
         }
-    }, [page, filtro, busquedaAplicada])
+    }, [page, filtro, busquedaAplicada, cargarStats])
 
-    useEffect(() => { void cargar(false) }, [cargar])
+    useEffect(() => { void cargarStats() }, [cargarStats])
+
+    useEffect(() => { void cargar(false, false) }, [cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
-            void cargar(false)
+            void cargar(false, true)
         }
         prevActivaRef.current = activa
     }, [activa, cargar])
@@ -121,15 +135,18 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
 
     const sincronizarDesdeInicio = useCallback(() => {
         if (page === 0) {
-            void cargar(false)
+            void cargar(false, true)
         } else {
+            void cargarStats()
             setPage(0)
         }
-    }, [page, cargar])
+    }, [page, cargar, cargarStats])
 
     const abrirNuevo = async () => {
+        const seq = ++secuenciaModal.current
         idempotencyKeyRef.current = nuevaClavePedido()
         setModalAbierto(true)
+        setCargandoModal(true)
         setReservaSel('')
         setCantidades({})
         setNotas('')
@@ -140,12 +157,16 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                 reservaService.listarActivas(),
                 menuService.listar(true),
             ])
+            if (seq !== secuenciaModal.current) return
             setReservas(todas.filter(r => r.estado === 'CHECKIN'))
             setMenu(productos)
         } catch (e: unknown) {
+            if (seq !== secuenciaModal.current) return
             if (!esSesionExpirada(e)) {
                 setErrorForm(e instanceof Error ? e.message : 'Error al cargar datos')
             }
+        } finally {
+            if (seq === secuenciaModal.current) setCargandoModal(false)
         }
     }
 
@@ -153,11 +174,15 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
         idempotencyKeyRef.current = nuevaClavePedido()
         setCantidades(prev => {
             const actual = prev[menuItemId] ?? 0
-            const nuevo = actual + delta
+            const nuevo = Math.min(100, actual + delta)
             if (nuevo <= 0) {
                 const copia = { ...prev }
                 delete copia[menuItemId]
                 return copia
+            }
+            if (actual === 0 && Object.keys(prev).length >= 50) {
+                setErrorForm('Máximo 50 productos distintos por pedido')
+                return prev
             }
             return { ...prev, [menuItemId]: nuevo }
         })
@@ -169,6 +194,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
 
     const crear = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (guardando) return
         if (!reservaSel) return setErrorForm('Selecciona la reserva del huésped')
         const items: ItemPedido[] = Object.entries(cantidades)
             .map(([id, cantidad]) => ({ menuItemId: Number(id), cantidad }))
@@ -224,7 +250,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                         ? ' — se quitó del consumo'
                         : '')
             )
-            void cargar(false)
+            void cargar(false, true)
         } catch (e: unknown) {
             if (!esSesionExpirada(e)) {
                 setPedidoACancelar(null)
@@ -294,7 +320,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar(true).then(() => onMensaje('Pedidos actualizados'))}
+                    onRefresh={() => cargar(true, true).then(ok => { if (ok) onMensaje('Pedidos actualizados') })}
                     cargando={refrescando}
                     refreshAriaLabel="Actualizar pedidos"
                     crear={{ onClick: () => void abrirNuevo(), label: '+ Pedido' }}
@@ -386,7 +412,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                                                 </RowAction>
                                             </>
                                         )}
-                                        {p.estado === 'ENTREGADO' && (
+                                        {p.estado === 'ENTREGADO' && (!p.estadoReserva || p.estadoReserva === 'CHECKIN') && (
                                             <RowAction
                                                 color="gris"
                                                 onClick={() => setPedidoACancelar(p)}
@@ -454,7 +480,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                                 </option>
                             ))}
                         </select>
-                        {reservas.length === 0 && (
+                        {!cargandoModal && reservas.length === 0 && (
                             <div className="text-[12px] text-amber-600 mt-1.5">
                                 No hay reservas con entrada registrada para registrar consumo.
                             </div>
@@ -472,7 +498,11 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                             className="t-input mb-2.5"
                         />
                         <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-200/60 divide-y divide-gray-100/80">
-                            {menuFiltrado.length === 0 ? (
+                            {cargandoModal ? (
+                                <div className="p-4 text-[12px] text-gray-400 text-center">
+                                    Cargando productos...
+                                </div>
+                            ) : menuFiltrado.length === 0 ? (
                                 <div className="p-4 text-[12px] text-gray-400 text-center">
                                     Sin productos disponibles
                                 </div>

@@ -8,6 +8,7 @@ import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.SesionUsuarioRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.PasswordPolicy;
+import com.hotel.backoffice.security.SesionCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ public class UsuarioService {
     private final SesionUsuarioRepository  sesionRepo;
     private final PasswordEncoder          encoder;
     private final AuditoriaService         auditoriaService;
+    private final SesionCacheService       sesionCache;
     private final Clock                    clock;
 
     // ── Listar (sin contraseñas) ─────────────────────────────
@@ -106,6 +108,7 @@ public class UsuarioService {
                 || guardado.getRol() != rolAnterior;
         if (requiereRevocacion) {
             sesionRepo.revocarTodasPorUsuario(guardado.getId(), LocalDateTime.now(clock));
+            sesionCache.invalidarTodas();
         }
 
         auditoriaService.registrar("ACTUALIZAR_USUARIO", "Usuario", guardado.getId(),
@@ -122,6 +125,7 @@ public class UsuarioService {
         Usuario guardado = repo.save(u);
         // Revoca todas las sesiones existentes tras cambio de contraseña
         sesionRepo.revocarTodasPorUsuario(guardado.getId(), LocalDateTime.now(clock));
+        sesionCache.invalidarTodas();
         auditoriaService.registrar("RESET_PASSWORD", "Usuario", guardado.getId(),
                 "Contraseña restablecida y sesiones revocadas para usuario " + guardado.getUsername());
         return UsuarioResponseDTO.from(guardado);

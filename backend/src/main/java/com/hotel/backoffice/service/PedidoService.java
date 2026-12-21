@@ -1,13 +1,19 @@
 package com.hotel.backoffice.service;
 
+import com.hotel.backoffice.config.CacheConfig;
 import com.hotel.backoffice.dto.request.PedidoRequestDTO;
 import com.hotel.backoffice.dto.response.PedidoResponseDTO;
 import com.hotel.backoffice.entity.*;
+import com.hotel.backoffice.entity.Pago.EstadoPago;
 import com.hotel.backoffice.entity.Pedido.EstadoPedido;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.*;
+import com.hotel.backoffice.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -28,13 +34,15 @@ import java.util.stream.Collectors;
 @Transactional
 public class PedidoService {
 
-    private final PedidoRepository     pedidoRepo;
-    private final ReservaRepository    reservaRepo;
-    private final MenuItemRepository   menuRepo;
-    private final UsuarioRepository    usuarioRepo;
-    private final AuditoriaService     auditoriaService;
+    private static final int MAX_CANTIDAD_POR_PRODUCTO = 100;
 
-    // ── Listar ───────────────────────────────────────────────
+    private final PedidoRepository   pedidoRepo;
+    private final ReservaRepository  reservaRepo;
+    private final MenuItemRepository menuRepo;
+    private final UsuarioRepository  usuarioRepo;
+    private final PagoRepository     pagoRepo;
+    private final AuditoriaService   auditoriaService;
+
     @Transactional(readOnly = true)
     public List<PedidoResponseDTO> listar(String estado, UUID reservaId) {
         if (reservaId != null) {
@@ -65,13 +73,19 @@ public class PedidoService {
     public record EstadisticasPedido(long todos, long pendiente, long entregado, long cancelado) {}
 
     @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.CACHE_PEDIDOS_STATS, key = "'stats'")
     public EstadisticasPedido estadisticas() {
-        return new EstadisticasPedido(
-                pedidoRepo.count(),
-                pedidoRepo.countByEstado(EstadoPedido.PENDIENTE),
-                pedidoRepo.countByEstado(EstadoPedido.ENTREGADO),
-                pedidoRepo.countByEstado(EstadoPedido.CANCELADO)
-        );
+        long pendiente = 0, entregado = 0, cancelado = 0;
+        for (Object[] fila : pedidoRepo.contarPorEstado()) {
+            EstadoPedido est = (EstadoPedido) fila[0];
+            long cnt = ((Number) fila[1]).longValue();
+            switch (est) {
+                case PENDIENTE -> pendiente = cnt;
+                case ENTREGADO -> entregado = cnt;
+                case CANCELADO -> cancelado = cnt;
+            }
+        }
+        return new EstadisticasPedido(pendiente + entregado + cancelado, pendiente, entregado, cancelado);
     }
 
     private List<EstadoPedido> parsearEstados(String estado, List<String> estados) {
@@ -109,65 +123,72 @@ public class PedidoService {
     }
 
     // ── Crear pedido ─────────────────────────────────────────
+    @CacheEvict(value = CacheConfig.CACHE_PEDIDOS_STATS, allEntries = true)
     public PedidoResponseDTO crear(PedidoRequestDTO dto) {
-        Reserva reserva = reservaRepo.findById(dto.reservaId())
+        // Lock pesimista sobre la reserva: impide carrera con check-out o cancelación simultáneos.
+        Reserva reserva = reservaRepo.findWithLockById(dto.reservaId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Reserva no encontrada: " + dto.reservaId()));
 
-        // Un pedido solo tiene sentido si el huésped está en la habitación
         if (reserva.getEstado() != EstadoReserva.CHECKIN) {
             throw new IllegalArgumentException(
-                    "Solo se pueden pedir viandas a huéspedes con entrada registrada."
+                    "Solo se pueden registrar pedidos de tienda para huéspedes con entrada registrada."
             );
         }
 
         if (dto.items() == null || dto.items().isEmpty()) {
-            throw new IllegalArgumentException("Selecciona al menos un plato del menú.");
+            throw new IllegalArgumentException("Selecciona al menos un producto de la tienda.");
         }
 
-        // 1. Validar estrictamente cada ítem y agrupar cantidades por plato
-        Map<Integer, PedidoRequestDTO.ItemPedido> porPlato = new LinkedHashMap<>();
+        // 1. Validar cada ítem y agrupar cantidades por producto (controlando máximo acumulado)
+        Map<Integer, PedidoRequestDTO.ItemPedido> porProducto = new LinkedHashMap<>();
         for (PedidoRequestDTO.ItemPedido item : dto.items()) {
             if (item == null || item.menuItemId() == null) {
-                throw new IllegalArgumentException("Cada ítem del pedido debe indicar un plato válido.");
+                throw new IllegalArgumentException("Cada ítem del pedido debe indicar un producto válido.");
             }
             if (item.cantidad() == null || item.cantidad() <= 0) {
                 throw new IllegalArgumentException("La cantidad de cada ítem debe ser al menos 1.");
             }
-            porPlato.merge(item.menuItemId(), item,
+            porProducto.merge(item.menuItemId(), item,
                     (a, b) -> new PedidoRequestDTO.ItemPedido(
                             a.menuItemId(), a.cantidad() + b.cantidad()));
         }
+        for (PedidoRequestDTO.ItemPedido item : porProducto.values()) {
+            if (item.cantidad() > MAX_CANTIDAD_POR_PRODUCTO) {
+                throw new IllegalArgumentException(
+                        "La cantidad máxima por producto es " + MAX_CANTIDAD_POR_PRODUCTO + ".");
+            }
+        }
 
-        // 2. Cargar todos los platos en una sola consulta SQL (sin N+1)
-        Map<Integer, MenuItem> platos = menuRepo.findAllById(porPlato.keySet()).stream()
+        // 2. Cargar todos los productos en una sola consulta SQL (sin N+1)
+        Map<Integer, MenuItem> productos = menuRepo.findAllById(porProducto.keySet()).stream()
                 .collect(Collectors.toMap(MenuItem::getId, Function.identity()));
 
         Pedido nuevo = Pedido.builder()
                 .reserva(reserva)
-                .habitacion(reserva.getHabitacion())
                 .usuario(usuarioActual())
                 .estado(EstadoPedido.PENDIENTE)
                 .notas(dto.notas() != null && !dto.notas().isBlank() ? dto.notas().trim() : null)
                 .build();
 
         BigDecimal total = BigDecimal.ZERO;
-        for (PedidoRequestDTO.ItemPedido item : porPlato.values()) {
-            MenuItem plato = platos.get(item.menuItemId());
-            if (plato == null) {
+        for (PedidoRequestDTO.ItemPedido item : porProducto.values()) {
+            MenuItem producto = productos.get(item.menuItemId());
+            if (producto == null) {
                 throw new ResourceNotFoundException(
-                        "Plato no encontrado en el menú: " + item.menuItemId());
+                        "Producto no encontrado en la tienda: " + item.menuItemId());
             }
-            if (!Boolean.TRUE.equals(plato.getDisponible())) {
+            if (!Boolean.TRUE.equals(producto.getDisponible())) {
                 throw new IllegalArgumentException(
-                        "El plato '" + plato.getNombre() + "' no está disponible.");
+                        "El producto '" + producto.getNombre() + "' no está disponible.");
             }
 
             PedidoItem pi = PedidoItem.builder()
                     .pedido(nuevo)
-                    .menuItem(plato)
+                    .menuItem(producto)
+                    .nombreItem(producto.getNombre())
                     .cantidad(item.cantidad())
-                    .precioUnitario(plato.getPrecio())
+                    .precioUnitario(producto.getPrecio())
                     .build();
             pi.setSubtotal(pi.calcularSubtotal());
             total = total.add(pi.getSubtotal());
@@ -183,13 +204,21 @@ public class PedidoService {
     }
 
     // ── Cambiar estado ───────────────────────────────────────
-    //  PENDIENTE → ENTREGADO: se suma el total al consumo de la reserva
-    //  PENDIENTE → CANCELADO: sin efecto
-    //  ENTREGADO → CANCELADO: solo si la reserva sigue en CHECKIN (evita alterar cuentas cerradas)
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CACHE_PEDIDOS_STATS, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
+    })
     public PedidoResponseDTO cambiarEstado(UUID id, String estado) {
-        Pedido pedido = pedidoRepo.findById(id)
+        Pedido ref = pedidoRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado: " + id));
+
+        // Orden consistente de locks: Reserva -> Pedido (evita deadlocks con crear/checkout/pagos).
+        Reserva reserva = reservaRepo.findWithLockById(ref.getReserva().getId())
                 .orElseThrow(() -> new ResourceNotFoundException(
-                        "Pedido no encontrado: " + id));
+                        "Reserva no encontrada: " + ref.getReserva().getId()));
+        Pedido pedido = pedidoRepo.findWithLockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado: " + id));
+
         EstadoPedido nuevo = parseEstado(estado);
         EstadoPedido actual = pedido.getEstado();
 
@@ -206,10 +235,6 @@ public class PedidoService {
             throw new IllegalArgumentException("Un pedido cancelado no se puede modificar.");
         }
 
-        Reserva reserva = reservaRepo.findWithLockById(pedido.getReserva().getId())
-                .orElse(pedido.getReserva());
-
-        // Solo se permite entregar o revertir consumo mientras el huésped sigue en hotel.
         if (nuevo == EstadoPedido.ENTREGADO
                 && reserva.getEstado() != EstadoReserva.CHECKIN) {
             throw new IllegalArgumentException(
@@ -224,9 +249,6 @@ public class PedidoService {
             );
         }
 
-        pedido.setEstado(nuevo);
-
-        // Actualizar consumo acumulado de la reserva
         BigDecimal actualCon = reserva.getTotalConsumo() != null
                 ? reserva.getTotalConsumo() : BigDecimal.ZERO;
 
@@ -235,10 +257,23 @@ public class PedidoService {
                     .setScale(2, RoundingMode.HALF_UP));
         } else if (actual == EstadoPedido.ENTREGADO && nuevo == EstadoPedido.CANCELADO) {
             BigDecimal nuevoCon = actualCon.subtract(pedido.getTotal())
-                    .max(BigDecimal.ZERO);
-            reserva.setTotalConsumo(nuevoCon.setScale(2, RoundingMode.HALF_UP));
+                    .max(BigDecimal.ZERO)
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal nuevoTotalEstancia = reserva.calcularTotalEstancia()
+                    .subtract(actualCon)
+                    .add(nuevoCon)
+                    .setScale(2, RoundingMode.HALF_UP);
+            BigDecimal totalPagado = pagoRepo.sumarPorReservaYEstado(reserva.getId(), EstadoPago.PAGADO);
+            if (totalPagado != null && totalPagado.compareTo(nuevoTotalEstancia) > 0) {
+                throw new IllegalStateException(
+                        "No se puede cancelar este pedido entregado porque su monto ya fue cubierto "
+                                + "por pagos registrados (no se admiten reembolsos)."
+                );
+            }
+            reserva.setTotalConsumo(nuevoCon);
         }
 
+        pedido.setEstado(nuevo);
         Pedido guardado = pedidoRepo.save(pedido);
         auditoriaService.registrar("CAMBIO_ESTADO_PEDIDO", "Pedido", guardado.getId(),
                 "Pedido hab. " + reserva.getHabitacion().getNumero()
@@ -248,10 +283,13 @@ public class PedidoService {
 
     private Usuario usuarioActual() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        String username = (auth != null) ? auth.getName() : null;
-        if (username == null) {
+        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getName())) {
             throw new IllegalArgumentException("Sesión no válida.");
         }
+        if (auth.getPrincipal() instanceof UserPrincipal principal) {
+            return usuarioRepo.getReferenceById(principal.id());
+        }
+        String username = auth.getName();
         return usuarioRepo.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Usuario no encontrado: " + username));

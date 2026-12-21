@@ -49,22 +49,24 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
 
-    const cargar = useCallback(async (manual = false) => {
+    const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
         try {
             if (manual) setRefrescando(true)
             setError(null)
             const data = await usuarioService.listar()
-            if (id !== secuencia.current) return
+            if (id !== secuencia.current) return false
             setUsuarios(data)
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return true
         } catch (e: unknown) {
-            if (esSesionExpirada(e)) return
-            if (id !== secuencia.current) return
+            if (esSesionExpirada(e)) return false
+            if (id !== secuencia.current) return false
             setError(e instanceof Error ? e.message : 'Error de conexión')
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return false
         } finally {
             if (id === secuencia.current && manual) setRefrescando(false)
         }
@@ -120,6 +122,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     }
 
     const crear = async () => {
+        if (guardando) return
         const err = validarBase()
         if (err) return setErrorForm(err)
         const errPass = validarPassword(form.password)
@@ -146,7 +149,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     }
 
     const actualizar = async () => {
-        if (!seleccion) return
+        if (guardando || !seleccion) return
         const err = validarBase()
         if (err) return setErrorForm(err)
 
@@ -172,7 +175,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     }
 
     const resetPassword = async () => {
-        if (!seleccion) return
+        if (guardando || !seleccion) return
         const errPass = validarPassword(form.password)
         if (errPass) return setErrorForm(errPass)
 
@@ -206,7 +209,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar(true).then(() => onMensaje('Usuarios actualizados'))}
+                    onRefresh={() => cargar(true).then(ok => { if (ok) onMensaje('Usuarios actualizados') })}
                     cargando={refrescando}
                     refreshAriaLabel="Actualizar usuarios"
                     crear={{ onClick: abrirCrear, label: '+ Usuario' }}

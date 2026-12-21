@@ -18,7 +18,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "sesiones_usuario", indexes = {
         @Index(name = "idx_sesiones_usuario", columnList = "usuario_id"),
-        @Index(name = "uk_sesiones_refresh_jti", columnList = "refresh_jti", unique = true)
+        @Index(name = "uk_sesiones_refresh_jti", columnList = "refresh_jti", unique = true),
+        @Index(name = "idx_sesiones_expira", columnList = "expires_at")
 })
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class SesionUsuario {
@@ -34,7 +35,7 @@ public class SesionUsuario {
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
 
-    @Column(name = "refresh_jti", nullable = false, unique = true)
+    @Column(name = "refresh_jti", nullable = false)
     private UUID refreshJti;
 
     @Column(name = "created_at", nullable = false, updatable = false)

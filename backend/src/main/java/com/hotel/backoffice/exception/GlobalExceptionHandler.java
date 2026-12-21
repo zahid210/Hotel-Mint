@@ -6,7 +6,6 @@ import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -85,9 +84,10 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleValidation(MethodArgumentNotValidException ex) {
-        String mensaje = ex.getBindingResult().getFieldErrors()
+        String mensaje = ex.getBindingResult().getAllErrors()
                 .stream()
-                .map(FieldError::getDefaultMessage)
+                .map(org.springframework.context.support.DefaultMessageSourceResolvable::getDefaultMessage)
+                .filter(m -> m != null && !m.isBlank())
                 .collect(Collectors.joining("; "));
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("VALIDACION_FALLIDA", mensaje));
@@ -101,7 +101,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex) {
-        String detalle = String.format("El parámetro '%s' con valor '%s' no tiene el formato esperado.", ex.getName(), ex.getValue());
+        String valor = ex.getValue() == null ? "null" : String.valueOf(ex.getValue());
+        if (valor.length() > 40) valor = valor.substring(0, 40) + "...";
+        String detalle = String.format("El parámetro '%s' con valor '%s' no tiene el formato esperado.", ex.getName(), valor);
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("PARAMETRO_INVALIDO", detalle));
     }
@@ -128,8 +130,12 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("ESTADO_INVALIDO", ex.getMessage()));
     }
 
-    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
-    public ResponseEntity<ErrorResponse> handleOptimisticLock(org.springframework.dao.OptimisticLockingFailureException ex) {
+    @ExceptionHandler({
+            org.springframework.dao.OptimisticLockingFailureException.class,
+            org.springframework.dao.PessimisticLockingFailureException.class,
+            org.springframework.dao.CannotAcquireLockException.class
+    })
+    public ResponseEntity<ErrorResponse> handleConcurrencyLock(org.springframework.dao.ConcurrencyFailureException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse("CONFLICTO_CONCURRENCIA",
                         "El registro fue modificado simultáneamente por otra operación. Por favor, reintente."));

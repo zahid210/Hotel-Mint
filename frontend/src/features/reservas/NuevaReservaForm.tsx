@@ -10,9 +10,11 @@ import {
     type TipoDocumento,
 } from '@/lib/validacionHuesped'
 import { getServerTime } from '@/services/api'
+import { formatSoles } from '@/lib/format'
+import { huespedService } from '@/services/huespedService'
 import { reservaService, NuevaReservaForm as FormData } from '@/services/reservaService'
 import { habitacionService, Habitacion } from '@/services/habitacionService'
-import { IconAlertTriangle } from '@/components/Icons'
+import { IconAlertTriangle, IconCheck } from '@/components/Icons'
 
 // Genera ["00:00", "01:00", ... "23:00"]
 const HORAS = Array.from({ length: 24 }, (_, i) =>
@@ -38,6 +40,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     const [cargandoHabs, setCargandoHabs] = useState(true)
     const [enviando,     setEnviando]     = useState(false)
     const [errorGlobal,  setErrorGlobal]  = useState<string | null>(null)
+    const [huespedPrevio, setHuespedPrevio] = useState<string | null>(null)
     const [hoy,          setHoy]          = useState<string>(
         () => new Date().toISOString().split('T')[0]
     )
@@ -60,7 +63,11 @@ export function NuevaReservaForm({ onSuccess }: Props) {
 
     const habitacionIdSel  = watch('habitacionId')
     const tipoDocumentoSel = (watch('tipoDocumento') || 'DNI') as TipoDocumento
+    const nroDocumentoSel  = watch('nroDocumento') ?? ''
     const fechaEntradaSel  = watch('fechaEntrada')
+    const fechaSalidaSel   = watch('fechaSalida')
+    const horaEntradaSel   = watch('horaEntradaAcordada') || '15:00'
+    const horaSalidaSel    = watch('horaSalidaAcordada') || '12:00'
     const numHuespedesSel  = watch('numHuespedes')
     const docCfg           = DOC_CONFIG[tipoDocumentoSel] ?? DOC_CONFIG.DNI
 
@@ -119,6 +126,52 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         }
     }, [tipoDocumentoSel, getValues, setValue, trigger, errors.nroDocumento])
 
+    // Autocompletado de huésped recurrente cuando el documento tiene formato válido
+    useEffect(() => {
+        const limpio = sanitizarDocumento(tipoDocumentoSel, nroDocumentoSel)
+        if (validarDocumento(tipoDocumentoSel, limpio) !== null) {
+            setHuespedPrevio(null)
+            return
+        }
+        let activo = true
+        const timer = window.setTimeout(() => {
+            void huespedService.buscarPorDocumento(tipoDocumentoSel, limpio)
+                .then(encontrado => {
+                    if (!activo) return
+                    if (encontrado) {
+                        setValue('nombreHuesped', encontrado.nombre, { shouldValidate: true })
+                        setValue('apellidoHuesped', encontrado.apellido, { shouldValidate: true })
+                        setHuespedPrevio(`${encontrado.nombre} ${encontrado.apellido}`)
+                    } else {
+                        setHuespedPrevio(null)
+                    }
+                })
+                .catch(() => {
+                    if (activo) setHuespedPrevio(null)
+                })
+        }, 250)
+        return () => {
+            activo = false
+            window.clearTimeout(timer)
+        }
+    }, [tipoDocumentoSel, nroDocumentoSel, setValue])
+
+    // Vista previa en vivo de noches facturables y tarifa estimada (paridad con Reserva.calcularNochesFacturables)
+    const resumenEstimado = useMemo(() => {
+        if (!habSeleccionada || !fechaEntradaSel || !fechaSalidaSel || fechaSalidaSel <= fechaEntradaSel) {
+            return null
+        }
+        const entradaMs = Date.parse(`${fechaEntradaSel}T${horaEntradaSel}:00Z`)
+        const salidaMs = Date.parse(`${fechaSalidaSel}T${horaSalidaSel}:00Z`)
+        if (!Number.isFinite(entradaMs) || !Number.isFinite(salidaMs) || salidaMs <= entradaMs) {
+            return null
+        }
+        const horas = (salidaMs - entradaMs) / (1000 * 60 * 60)
+        const noches = Math.max(1, Math.ceil(horas / 24))
+        const total = noches * Number(habSeleccionada.precioNoche)
+        return { noches, total }
+    }, [habSeleccionada, fechaEntradaSel, fechaSalidaSel, horaEntradaSel, horaSalidaSel])
+
     const { libres, enLimpieza, ocupadas } = useMemo(() => {
         const libresList: Habitacion[] = []
         const limpiezaList: Habitacion[] = []
@@ -132,6 +185,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     }, [disponibles])
 
     const onSubmit = async (data: FormData) => {
+        if (enviando) return
         const nombreLimpio = data.nombreHuesped.trim().replace(/\s+/g, ' ')
         const apellidoLimpio = data.apellidoHuesped.trim().replace(/\s+/g, ' ')
         const docLimpio = sanitizarDocumento(tipoDocumentoSel, data.nroDocumento)
@@ -328,6 +382,12 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     {errors.nroDocumento && (
                         <p className={err}>{errors.nroDocumento.message}</p>
                     )}
+                    {huespedPrevio && !errors.nroDocumento && (
+                        <p className="inline-flex items-center gap-1 text-[11px] text-emerald-600 mt-1">
+                            <IconCheck className="w-3 h-3 flex-shrink-0" />
+                            Huésped registrado: {huespedPrevio}
+                        </p>
+                    )}
                 </div>
             </div>
 
@@ -435,6 +495,18 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     placeholder="Peticiones especiales, cama extra, etc."
                 />
             </div>
+
+            {resumenEstimado && (
+                <div className="flex items-center justify-between px-3.5 py-2.5 rounded-lg
+                                bg-brand-soft/60 border border-brand/20 text-xs">
+                    <span className="text-gray-600">
+                        Estimado ({resumenEstimado.noches} noche{resumenEstimado.noches > 1 ? 's' : ''} facturable{resumenEstimado.noches > 1 ? 's' : ''})
+                    </span>
+                    <span className="font-mono font-semibold text-ink">
+                        {formatSoles(resumenEstimado.total)}
+                    </span>
+                </div>
+            )}
 
             <button
                 type="submit"

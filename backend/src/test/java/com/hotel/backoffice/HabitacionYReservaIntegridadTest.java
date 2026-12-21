@@ -45,7 +45,7 @@ class HabitacionYReservaIntegridadTest {
         com.hotel.backoffice.service.AuditoriaService auditMock = Mockito.mock(com.hotel.backoffice.service.AuditoriaService.class);
 
         habitacionService = new HabitacionService(habitRepo, reservaRepo, auditMock);
-        reservaService = new ReservaService(reservaRepo, habitRepo, null, null, pedidoRepo, auditMock, java.time.Clock.systemDefaultZone());
+        reservaService = new ReservaService(reservaRepo, habitRepo, null, null, pedidoRepo, null, auditMock, java.time.Clock.systemDefaultZone());
     }
 
     @AfterEach
@@ -55,7 +55,7 @@ class HabitacionYReservaIntegridadTest {
 
     private void autenticarComo(String rol) {
         var auth = new UsernamePasswordAuthenticationToken(
-                "test@hotel.com",
+                "testuser",
                 "pass",
                 List.of(new SimpleGrantedAuthority(rol))
         );
@@ -166,7 +166,7 @@ class HabitacionYReservaIntegridadTest {
                 .horaSalidaAcordada(LocalTime.of(12, 0))
                 .build();
 
-        when(reservaRepo.findByIdAndEstado(reservaId, EstadoReserva.CHECKIN)).thenReturn(Optional.of(reserva));
+        when(reservaRepo.findWithLockById(reservaId)).thenReturn(Optional.of(reserva));
         when(pedidoRepo.existsByReservaIdAndEstado(reservaId, Pedido.EstadoPedido.PENDIENTE)).thenReturn(true);
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
@@ -193,7 +193,7 @@ class HabitacionYReservaIntegridadTest {
                 .horaSalidaAcordada(LocalTime.of(12, 0))
                 .build();
 
-        when(reservaRepo.findByIdAndEstado(reservaId, EstadoReserva.CHECKIN)).thenReturn(Optional.of(reserva));
+        when(reservaRepo.findWithLockById(reservaId)).thenReturn(Optional.of(reserva));
         when(pedidoRepo.existsByReservaIdAndEstado(reservaId, Pedido.EstadoPedido.PENDIENTE)).thenReturn(false);
 
         var resp = reservaService.realizarCheckOut(reservaId);
@@ -221,7 +221,7 @@ class HabitacionYReservaIntegridadTest {
                 .fechaSalida(LocalDate.now().plusDays(1))
                 .build();
 
-        when(reservaRepo.findByIdAndEstado(reservaId, EstadoReserva.CONFIRMADA)).thenReturn(Optional.of(reserva));
+        when(reservaRepo.findWithLockById(reservaId)).thenReturn(Optional.of(reserva));
 
         IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                 reservaService.realizarCheckIn(reservaId)

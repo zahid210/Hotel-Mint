@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "menu_items")
+@org.hibernate.annotations.BatchSize(size = 50)
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class MenuItem {
 
@@ -14,7 +15,7 @@ public class MenuItem {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, unique = true, length = 100)
     private String nombre;
 
     @Column(length = 255)

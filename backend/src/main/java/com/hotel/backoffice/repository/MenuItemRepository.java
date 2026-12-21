@@ -8,4 +8,6 @@ public interface MenuItemRepository extends JpaRepository<MenuItem, Integer> {
 
     List<MenuItem> findAllByOrderByNombreAsc();
     List<MenuItem> findByDisponibleTrueOrderByNombreAsc();
+    boolean existsByNombreIgnoreCase(String nombre);
+    boolean existsByNombreIgnoreCaseAndIdNot(String nombre, Integer id);
 }

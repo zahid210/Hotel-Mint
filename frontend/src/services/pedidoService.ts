@@ -27,6 +27,7 @@ export interface PedidoItem {
 export interface Pedido {
     id:              string
     reservaId:       string
+    estadoReserva?:  string
     habitacionId:    number
     habitacionNumero: string
     nombreHuesped:   string

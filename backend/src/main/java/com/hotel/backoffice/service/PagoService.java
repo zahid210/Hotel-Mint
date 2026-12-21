@@ -13,6 +13,7 @@ import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.PagoRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
+import com.hotel.backoffice.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
@@ -68,11 +69,14 @@ public class PagoService {
 
         MetodoPago metodo = MetodoPago.valueOf(dto.metodoPago().trim().toUpperCase(Locale.ROOT));
 
-        // Obtener usuario autenticado
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         Usuario usuario = null;
         if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getName())) {
-            usuario = usuarioRepo.findByUsername(auth.getName()).orElse(null);
+            if (auth.getPrincipal() instanceof UserPrincipal principal) {
+                usuario = usuarioRepo.getReferenceById(principal.id());
+            } else {
+                usuario = usuarioRepo.findByUsername(auth.getName()).orElse(null);
+            }
         }
 
         String referencia = dto.referencia() != null && !dto.referencia().isBlank()
@@ -112,19 +116,24 @@ public class PagoService {
         Reserva reserva = reservaRepo.findById(reservaId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada: " + reservaId));
 
-        BigDecimal totalEstancia = reserva.calcularTotalEstancia();
-        BigDecimal totalConsumo = reserva.getTotalConsumo() != null ? reserva.getTotalConsumo() : BigDecimal.ZERO;
+        BigDecimal totalEstancia = reserva.calcularTotalEstancia().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalConsumo = (reserva.getTotalConsumo() != null ? reserva.getTotalConsumo() : BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
 
-        BigDecimal totalPagado = pagoRepo.sumarPorReservaYEstado(reservaId, EstadoPago.PAGADO);
-        BigDecimal saldoPendiente = totalEstancia.subtract(totalPagado);
-        if (saldoPendiente.compareTo(BigDecimal.ZERO) < 0) {
-            saldoPendiente = BigDecimal.ZERO;
-        }
+        List<Pago> listaPagos = pagoRepo.findByReservaIdOrderByFechaPagoDesc(reservaId);
+        BigDecimal totalPagado = listaPagos.stream()
+                .filter(p -> p.getEstadoPago() == EstadoPago.PAGADO)
+                .map(Pago::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal saldoPendiente = totalEstancia.subtract(totalPagado)
+                .max(BigDecimal.ZERO)
+                .setScale(2, RoundingMode.HALF_UP);
 
         boolean pagadoCompletamente = totalPagado.compareTo(totalEstancia) >= 0;
 
-        List<PagoResponseDTO> pagos = pagoRepo.findByReservaIdOrderByFechaPagoDesc(reservaId)
-                .stream()
+        List<PagoResponseDTO> pagos = listaPagos.stream()
                 .map(PagoResponseDTO::from)
                 .toList();
 

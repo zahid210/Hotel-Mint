@@ -59,6 +59,7 @@ export const ReservasPage = memo(function ReservasPage({
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
     const seleccionada = useMemo(
         () => reservas.find(r => r.id === seleccionadaId) ?? null,
@@ -76,45 +77,66 @@ export const ReservasPage = memo(function ReservasPage({
         return () => window.clearTimeout(timer)
     }, [busqueda])
 
-    const cargar = useCallback(async (manual = false) => {
+    const cargarStatsYTiempo = useCallback(async () => {
+        try {
+            const [estadisticas, tiempo] = await Promise.all([
+                reservaService.estadisticas(),
+                getServerTime(),
+            ])
+            setStats(estadisticas)
+            setHOY(tiempo.fecha)
+        } catch (e: unknown) {
+            if (esSesionExpirada(e)) return
+        }
+    }, [])
+
+    const cargar = useCallback(async (manual = false, incluirStats = false): Promise<boolean> => {
         const id = ++secuencia.current
         try {
             if (manual) setRefrescando(true)
             setError(null)
-            const [pagina, estadisticas, tiempo] = await Promise.all([
+            const [pagina] = await Promise.all([
                 reservaService.listarPaginado({
                     page,
                     size:    PAGE_SIZE,
                     estados: ESTADOS_POR_FILTRO[filtro],
                     q:       busquedaAplicada,
                 }),
-                reservaService.estadisticas(),
-                getServerTime(),
+                incluirStats ? cargarStatsYTiempo() : Promise.resolve(),
             ])
-            if (id !== secuencia.current) return
+            if (id !== secuencia.current) return false
             setReservas(pagina.content)
             setTotalPages(pagina.totalPages)
             setTotalElements(pagina.totalElements)
-            setStats(estadisticas)
-            setHOY(tiempo.fecha)
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return true
         } catch (e: unknown) {
-            if (esSesionExpirada(e)) return
-            if (id !== secuencia.current) return
+            if (esSesionExpirada(e)) return false
+            if (id !== secuencia.current) return false
             setError(e instanceof Error ? e.message : 'Error de conexión')
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return false
         } finally {
             if (id === secuencia.current && manual) setRefrescando(false)
         }
-    }, [page, filtro, busquedaAplicada])
+    }, [page, filtro, busquedaAplicada, cargarStatsYTiempo])
 
-    useEffect(() => { void cargar(false) }, [cargar, refreshSignal])
+    // Carga inicial de estadísticas y fecha una sola vez (no se repite al buscar ni paginar)
+    useEffect(() => { void cargarStatsYTiempo() }, [cargarStatsYTiempo])
+
+    useEffect(() => { void cargar(false, false) }, [cargar])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false, true)
+    }, [refreshSignal, activa, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
-            void cargar(false)
+            void cargar(false, true)
         }
         prevActivaRef.current = activa
     }, [activa, cargar])
@@ -132,7 +154,7 @@ export const ReservasPage = memo(function ReservasPage({
         try {
             const actualizada = await accion()
             setReservas(prev => prev.map(r => r.id === id ? actualizada : r))
-            void cargar(false)
+            void cargar(false, true)
             return actualizada
         } finally {
             setProcesando(null)
@@ -205,7 +227,7 @@ export const ReservasPage = memo(function ReservasPage({
                     />
 
                     <ToolbarActions
-                        onRefresh={() => cargar(true).then(() => onMensaje('Listado de reservas actualizado'))}
+                        onRefresh={() => cargar(true, true).then(ok => { if (ok) onMensaje('Listado de reservas actualizado') })}
                         cargando={refrescando}
                         refreshAriaLabel="Actualizar listado"
                         crear={{ onClick: onNuevaReserva, label: '+ Reserva' }}

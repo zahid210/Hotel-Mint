@@ -27,6 +27,10 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
         if (mq.matches) return
 
         const previo = document.activeElement as HTMLElement | null
+        const prevOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        sheetRef.current?.focus()
+
         const onKey = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 e.stopPropagation()
@@ -54,6 +58,7 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
         document.addEventListener('keydown', onKey, true)
         return () => {
             document.removeEventListener('keydown', onKey, true)
+            document.body.style.overflow = prevOverflow
             if (previo && typeof previo.focus === 'function') {
                 previo.focus()
             }
@@ -69,9 +74,10 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
             />
             <div
                 ref={sheetRef}
+                tabIndex={-1}
                 className="lg:hidden fixed inset-x-0 bottom-0 z-50
                 bg-white border-t border-gray-200/40 glass-strong rounded-t-xl
-                shadow-modal max-h-[85vh] overflow-y-auto
+                shadow-modal max-h-[85vh] overflow-y-auto focus:outline-none
                 animate-slideUp"
                 role="dialog"
                 aria-modal="true"

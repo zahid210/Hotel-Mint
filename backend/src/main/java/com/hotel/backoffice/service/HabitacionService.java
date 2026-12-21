@@ -1,5 +1,6 @@
 package com.hotel.backoffice.service;
 
+import com.hotel.backoffice.config.CacheConfig;
 import com.hotel.backoffice.dto.request.HabitacionRequestDTO;
 import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
@@ -12,6 +13,9 @@ import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -55,14 +59,28 @@ public class HabitacionService {
         this(repo, reservaRepo, auditoriaService, Clock.systemDefaultZone());
     }
 
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.CACHE_HABITACIONES, key = "'todas'")
     public List<HabitacionResponseDTO> listarTodas() {
         return repo.findAllByOrderByNumeroAsc()
                 .stream().map(HabitacionResponseDTO::from).toList();
     }
 
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.CACHE_HABITACIONES, key = "'libres'")
     public List<HabitacionResponseDTO> listarLibres() {
         return repo.findByEstadoOrderByNumeroAsc(EstadoHabitacion.LIBRE)
                 .stream().map(HabitacionResponseDTO::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    @Cacheable(value = CacheConfig.CACHE_HABITACIONES_TIPO, key = "'all'")
+    public Map<String, Long> contarPorTipo() {
+        return repo.countPorTipo().stream()
+                .collect(Collectors.toMap(
+                        fila -> ((Enum<?>) fila[0]).name(),
+                        fila -> (Long) fila[1]
+                ));
     }
 
     @Transactional(readOnly = true)
@@ -125,13 +143,14 @@ public class HabitacionService {
     }
 
     @Transactional
+    @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true)
     public HabitacionResponseDTO cambiarEstado(Integer id, String nuevoEstado) {
         Habitacion h = repo.findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada: " + id));
 
         EstadoHabitacion destino;
         try {
-            destino = EstadoHabitacion.valueOf(nuevoEstado.toUpperCase(Locale.ROOT));
+            destino = EstadoHabitacion.valueOf(nuevoEstado.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(
                     "Estado inválido: '" + nuevoEstado + "'. Valores permitidos: "
@@ -202,6 +221,11 @@ public class HabitacionService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
+    })
     public HabitacionResponseDTO crear(HabitacionRequestDTO dto) {
         String numero = dto.numero().trim().toUpperCase(Locale.ROOT);
         if (repo.findByNumeroIgnoreCase(numero).isPresent()) {
@@ -231,6 +255,11 @@ public class HabitacionService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
+    })
     public HabitacionResponseDTO actualizar(Integer id, HabitacionRequestDTO dto) {
         Habitacion h = repo.findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada: " + id));
@@ -261,6 +290,11 @@ public class HabitacionService {
     }
 
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
+    })
     public void eliminar(Integer id) {
         Habitacion h = repo.findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada: " + id));

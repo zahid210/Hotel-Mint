@@ -10,9 +10,15 @@ import {
     IconBarChart, IconBed, IconStore, IconUsers, IconShieldCheck,
     IconPlus, IconLogOut, IconMenu, IconSun, IconMoon,
 } from '@/components/Icons'
-import { DashboardPage } from '@/features/dashboard/DashboardPage'
-import { ReservasPage } from '@/features/reservas/ReservasPage'
-import { NuevaReservaForm } from '@/features/reservas/NuevaReservaForm'
+const DashboardPage = lazy(() =>
+    import('@/features/dashboard/DashboardPage').then(m => ({ default: m.DashboardPage }))
+)
+const ReservasPage = lazy(() =>
+    import('@/features/reservas/ReservasPage').then(m => ({ default: m.ReservasPage }))
+)
+const NuevaReservaForm = lazy(() =>
+    import('@/features/reservas/NuevaReservaForm').then(m => ({ default: m.NuevaReservaForm }))
+)
 
 const LimpiezaPage = lazy(() =>
     import('@/features/limpieza/LimpiezaPage').then(m => ({ default: m.LimpiezaPage }))
@@ -138,6 +144,9 @@ export default function App() {
   }, [])
 
   const abrirModal = useCallback(() => setModalAbierto(true), [])
+  const cerrarModal = useCallback(() => setModalAbierto(false), [])
+  const notificarCambioReservas = useCallback(() => setVersionReservas(v => v + 1), [])
+  const onLoginExitoso = useCallback(() => mostrarMensaje('Sesión iniciada'), [mostrarMensaje])
 
   const handleLogout = useCallback(async () => {
     try {
@@ -146,12 +155,50 @@ export default function App() {
       // Aunque falle la red, se limpia el estado local.
     } finally {
       setVisitadas(new Set())
+      setModalAbierto(false)
+      setSidebarAbierto(false)
+      setMensaje(null)
       if (window.location.hash) {
         window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      }
+      if (typeof BroadcastChannel !== 'undefined') {
+        try {
+          const canal = new BroadcastChannel('hotel-mint-auth')
+          canal.postMessage({ tipo: 'LOGOUT' })
+          canal.close()
+        } catch {
+          // Navegador sin soporte completo
+        }
       }
       logout()
     }
   }, [logout])
+
+  // Sincroniza cierre de sesión entre pestañas del mismo navegador
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return
+    const canal = new BroadcastChannel('hotel-mint-auth')
+    canal.onmessage = (ev: MessageEvent<{ tipo?: string }>) => {
+      if (ev.data?.tipo === 'LOGOUT') {
+        setModalAbierto(false)
+        setSidebarAbierto(false)
+        setMensaje(null)
+        setVisitadas(new Set())
+        logout()
+      }
+    }
+    return () => canal.close()
+  }, [logout])
+
+  // Cierra drawer móvil con Escape
+  useEffect(() => {
+    if (!sidebarAbierto) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSidebarAbierto(false)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [sidebarAbierto])
 
   const rolEfectivo = rol as Rol | null
   const paginaEfectiva: Pagina = rolEfectivo
@@ -177,8 +224,13 @@ export default function App() {
     const cerroSesion = prevAuthRef.current && !isAuth
     prevAuthRef.current = isAuth
     if (!isAuth || !rolEfectivo) {
-      if (cerroSesion && window.location.hash) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      if (cerroSesion) {
+        setModalAbierto(false)
+        setSidebarAbierto(false)
+        setMensaje(null)
+        if (window.location.hash) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search)
+        }
       }
       return
     }
@@ -201,7 +253,7 @@ export default function App() {
   const montada = (id: Pagina) => paginaEfectiva === id || visitadas.has(id)
 
   return (
-      <PrivateRoute onLogin={() => mostrarMensaje('Sesión iniciada')}>
+      <PrivateRoute onLogin={onLoginExitoso}>
 
         <div className="flex h-screen overflow-hidden">
 
@@ -243,7 +295,7 @@ export default function App() {
                 Menú
               </div>
               {NAV_ITEMS
-                  .filter(item => item.roles.includes((rol ?? 'ADMIN') as Rol))
+                  .filter(item => rolEfectivo ? item.roles.includes(rolEfectivo) : false)
                   .map(item => {
                     const on = paginaEfectiva === item.id
                     const Icon = item.icon
@@ -338,12 +390,14 @@ export default function App() {
             <div className="flex-1 overflow-hidden p-4 lg:p-6">
               {esRecepcionista && montada('dashboard') && (
                   <div className={paginaEfectiva === 'dashboard' ? 'h-full animate-viewEnter' : 'hidden'}>
-                    <DashboardPage
-                        onNuevaReserva={abrirModal}
-                        onMensaje={mostrarMensaje}
-                        refreshSignal={versionReservas}
-                        activa={paginaEfectiva === 'dashboard'}
-                    />
+                    <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
+                      <DashboardPage
+                          onNuevaReserva={abrirModal}
+                          onMensaje={mostrarMensaje}
+                          refreshSignal={versionReservas}
+                          activa={paginaEfectiva === 'dashboard'}
+                      />
+                    </Suspense>
                   </div>
               )}
               {!esAdmin && montada('limpieza') && (
@@ -359,12 +413,14 @@ export default function App() {
               )}
               {esRecepcionista && montada('reservas') && (
                   <div className={paginaEfectiva === 'reservas' ? 'h-full animate-viewEnter' : 'hidden'}>
-                    <ReservasPage
-                        onNuevaReserva={abrirModal}
-                        onMensaje={mostrarMensaje}
-                        refreshSignal={versionReservas}
-                        activa={paginaEfectiva === 'reservas'}
-                    />
+                    <Suspense fallback={<Fallback texto="Cargando reservas..." />}>
+                      <ReservasPage
+                          onNuevaReserva={abrirModal}
+                          onMensaje={mostrarMensaje}
+                          refreshSignal={versionReservas}
+                          activa={paginaEfectiva === 'reservas'}
+                      />
+                    </Suspense>
                   </div>
               )}
               {esRecepcionista && montada('pedidos') && (
@@ -389,7 +445,7 @@ export default function App() {
                     <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
                       <HabitacionesPage
                           onMensaje={mostrarMensaje}
-                          onCambio={() => setVersionReservas(v => v + 1)}
+                          onCambio={notificarCambioReservas}
                           activa={paginaEfectiva === 'habitaciones'}
                       />
                     </Suspense>
@@ -430,15 +486,17 @@ export default function App() {
               <Modal
                   abierto={modalAbierto}
                   titulo="Nueva reserva"
-                  onCerrar={() => setModalAbierto(false)}
+                  onCerrar={cerrarModal}
               >
-                <NuevaReservaForm
-                    onSuccess={() => {
-                      setModalAbierto(false)
-                      setVersionReservas(v => v + 1)
-                      mostrarMensaje('Reserva confirmada correctamente')
-                    }}
-                />
+                <Suspense fallback={<Fallback texto="Cargando formulario..." />}>
+                  <NuevaReservaForm
+                      onSuccess={() => {
+                        setModalAbierto(false)
+                        setVersionReservas(v => v + 1)
+                        mostrarMensaje('Reserva confirmada correctamente')
+                      }}
+                  />
+                </Suspense>
               </Modal>
           )}
 

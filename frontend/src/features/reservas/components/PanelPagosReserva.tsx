@@ -1,6 +1,6 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { formatSoles, capitalizar } from '@/lib/format'
+import { formatSoles, formatFechaHora, capitalizar } from '@/lib/format'
 import { pagoService, type CuentaReserva, type PagoForm } from '@/services/pagoService'
 import { ErrorBanner } from '@/components/ui'
 import { IconPlus, IconCheck } from '@/components/Icons'
@@ -39,6 +39,15 @@ export function PanelPagosReserva({
 
     const idempotencyKeyRef = useRef<string>(nuevaClavePago())
 
+    // Reinicia formulario y clave de idempotencia al cambiar de reserva
+    useEffect(() => {
+        setFormPagoAbierto(false)
+        setMontoPago('')
+        setMetodoPago('EFECTIVO')
+        setRefPago('')
+        idempotencyKeyRef.current = nuevaClavePago()
+    }, [reservaId])
+
     const abrirFormulario = () => {
         idempotencyKeyRef.current = nuevaClavePago()
         setMontoPago(cuenta && cuenta.saldoPendiente > 0 ? String(cuenta.saldoPendiente) : '')
@@ -49,9 +58,14 @@ export function PanelPagosReserva({
 
     const handleRegistrarPago = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (guardandoPago) return
         const valor = Number(montoPago)
-        if (!valor || valor <= 0) {
+        if (!Number.isFinite(valor) || valor <= 0) {
             onError('Ingresa un monto válido mayor a 0')
+            return
+        }
+        if (Math.round(valor * 100) !== valor * 100) {
+            onError('El monto debe tener como máximo 2 decimales')
             return
         }
         if (cuenta && valor > cuenta.saldoPendiente) {
@@ -123,20 +137,28 @@ export function PanelPagosReserva({
             </div>
 
             {cuenta.pagos.length > 0 && (
-                <div className="pt-1.5 space-y-1">
+                <div className="pt-1.5 space-y-1.5">
                     {cuenta.pagos.map(p => (
                         <div
                             key={p.id}
-                            className="flex items-center justify-between text-[11px] text-gray-500"
+                            className="text-[11px] text-gray-500 space-y-0.5"
                         >
-                            <span>
-                                {capitalizar(p.metodoPago)} · {formatSoles(p.monto)}
-                            </span>
-                            {p.referencia && (
-                                <span className="font-mono text-[10px] text-gray-400 truncate max-w-[110px]">
-                                    {p.referencia}
+                            <div className="flex items-center justify-between gap-2">
+                                <span>
+                                    {capitalizar(p.metodoPago)} · {formatSoles(p.monto)}
                                 </span>
-                            )}
+                                {p.referencia && (
+                                    <span className="font-mono text-[10px] text-gray-400 truncate max-w-[110px]">
+                                        {p.referencia}
+                                    </span>
+                                )}
+                            </div>
+                            <div className="flex items-center justify-between text-[10px] text-gray-400">
+                                <span>{formatFechaHora(p.fechaPago)}</span>
+                                {p.registradoPor && (
+                                    <span className="truncate max-w-[110px]">{p.registradoPor}</span>
+                                )}
+                            </div>
                         </div>
                     ))}
                 </div>

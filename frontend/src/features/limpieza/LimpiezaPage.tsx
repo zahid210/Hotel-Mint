@@ -37,35 +37,56 @@ export const LimpiezaPage = memo(function LimpiezaPage({
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
-    const cargar = useCallback(async (manual = false) => {
+    const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
         try {
             if (manual) setRefrescando(true)
             setError(null)
             const data = await habitacionService.listarOperacion()
-            if (id !== secuencia.current) return
+            if (id !== secuencia.current) return false
             setHabitaciones(data)
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return true
         } catch (e: unknown) {
-            if (esSesionExpirada(e)) return
-            if (id !== secuencia.current) return
+            if (esSesionExpirada(e)) return false
+            if (id !== secuencia.current) return false
             setError(e instanceof Error ? e.message : 'Error de conexión')
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return false
         } finally {
             if (id === secuencia.current && manual) setRefrescando(false)
         }
     }, [])
 
-    useEffect(() => { void cargar(false) }, [cargar, refreshSignal])
+    useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false)
+    }, [refreshSignal, activa, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
             void cargar(false)
         }
         prevActivaRef.current = activa
+    }, [activa, cargar])
+
+    // Refresco silencioso cuando el personal vuelve a la pestaña del navegador
+    useEffect(() => {
+        if (!activa) return
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible' && yaCargoRef.current) {
+                void cargar(false)
+            }
+        }
+        document.addEventListener('visibilitychange', onVisibility)
+        return () => document.removeEventListener('visibilitychange', onVisibility)
     }, [activa, cargar])
 
     const stats = useMemo(() => ({
@@ -78,15 +99,27 @@ export const LimpiezaPage = memo(function LimpiezaPage({
     }), [habitaciones])
 
     const filtradas = useMemo(() => {
-        switch (filtro) {
-            case 'TODAS':         return habitaciones
-            case 'LIMPIEZA':      return habitaciones.filter(h => h.estado === 'LIMPIEZA')
-            case 'URGENTES':      return habitaciones.filter(h => h.estado === 'LIMPIEZA' && h.prioridad === 'URGENTE')
-            case 'SALIDAS_HOY':   return habitaciones.filter(h => h.estado === 'OCUPADA' && h.salidaHoy)
-            case 'MANTENIMIENTO': return habitaciones.filter(h => h.estado === 'MANTENIMIENTO')
-            case 'LIBRE':         return habitaciones.filter(h => h.estado === 'LIBRE')
-            case 'OCUPADA':       return habitaciones.filter(h => h.estado === 'OCUPADA')
+        const ORDEN_PRIORIDAD: Record<HabitacionOperacion['prioridad'], number> = {
+            URGENTE: 0,
+            ALTA: 1,
+            NORMAL: 2,
+            NINGUNA: 3,
         }
+        const base = (() => {
+            switch (filtro) {
+                case 'TODAS':         return habitaciones
+                case 'LIMPIEZA':      return habitaciones.filter(h => h.estado === 'LIMPIEZA')
+                case 'URGENTES':      return habitaciones.filter(h => h.estado === 'LIMPIEZA' && h.prioridad === 'URGENTE')
+                case 'SALIDAS_HOY':   return habitaciones.filter(h => h.estado === 'OCUPADA' && h.salidaHoy)
+                case 'MANTENIMIENTO': return habitaciones.filter(h => h.estado === 'MANTENIMIENTO')
+                case 'LIBRE':         return habitaciones.filter(h => h.estado === 'LIBRE')
+                case 'OCUPADA':       return habitaciones.filter(h => h.estado === 'OCUPADA')
+            }
+        })()
+        return [...base].sort((a, b) =>
+            ORDEN_PRIORIDAD[a.prioridad] - ORDEN_PRIORIDAD[b.prioridad]
+            || a.numero.localeCompare(b.numero, 'es', { numeric: true })
+        )
     }, [habitaciones, filtro])
 
     const pisosConHabitaciones = useMemo(() =>
@@ -210,7 +243,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
 
                     <div className="ml-auto flex gap-2">
                         <ToolbarActions
-                            onRefresh={() => cargar(true)}
+                            onRefresh={() => cargar(true).then(() => undefined)}
                             cargando={refrescando}
                             refreshAriaLabel="Actualizar todo"
                             refreshTitulo="Actualizar todo"
@@ -339,6 +372,9 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
     const horaEntrada = habitacion.horaProximaEntrada
         ? habitacion.horaProximaEntrada.slice(0, 5)
         : null
+    const horaSalida = habitacion.horaSalidaPrevista
+        ? habitacion.horaSalidaPrevista.slice(0, 5)
+        : null
 
     return (
         <div className={estilos}>
@@ -377,7 +413,13 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                 </div>
             )}
 
-            {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.proximaEntrada && (
+            {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.prioridad === 'ALTA' && (
+                <div className="mt-1 text-[11px] font-semibold text-blue-600">
+                    Prioridad alta · Entra mañana
+                </div>
+            )}
+
+            {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.prioridad !== 'ALTA' && habitacion.proximaEntrada && (
                 <div className="mt-1 text-[11px] text-gray-500 truncate leading-tight">
                     Próx. {formatFecha(habitacion.proximaEntrada)}
                 </div>
@@ -392,7 +434,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
 
             {!habitacion.excedida && saleHoy && (
                 <div className="mt-1 text-[11px] font-semibold text-orange-500">
-                    Sale hoy
+                    Sale hoy{horaSalida ? ` · ${horaSalida}` : ''}
                 </div>
             )}
 
@@ -471,23 +513,38 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
             )}
 
             {habitacion.estado === 'LIBRE' && esSupervisor && (
-                <button
-                    type="button"
-                    disabled={procesando}
-                    onClick={() => void onCambiarEstado(
-                        habitacion,
-                        'LIMPIEZA',
-                        `Hab. ${habitacion.numero} → Limpieza`
-                    )}
-                    className="mt-2.5 w-full py-1 inline-flex items-center justify-center gap-1
-                     text-[10px] font-medium text-gray-500
-                     border border-gray-200/80 rounded-md bg-white/80
-                     hover:text-brand hover:border-brand/25 active:scale-[0.98] transition-[color,border-color,transform] duration-200 ease-out
-                     disabled:opacity-40"
-                >
-                    <IconArrowRight className="w-3 h-3" />
-                    Limpieza
-                </button>
+                <div className="mt-2.5 flex flex-col gap-1">
+                    <button
+                        type="button"
+                        disabled={procesando}
+                        onClick={() => void onCambiarEstado(
+                            habitacion,
+                            'LIMPIEZA',
+                            `Hab. ${habitacion.numero} → Limpieza`
+                        )}
+                        className="w-full py-1 inline-flex items-center justify-center gap-1
+                         text-[10px] font-medium text-gray-500
+                         border border-gray-200/80 rounded-md bg-white/80
+                         hover:text-brand hover:border-brand/25 active:scale-[0.98] transition-[color,border-color,transform] duration-200 ease-out
+                         disabled:opacity-40"
+                    >
+                        <IconArrowRight className="w-3 h-3" />
+                        Limpieza
+                    </button>
+                    <button
+                        type="button"
+                        disabled={procesando}
+                        onClick={() => void onCambiarEstado(
+                            habitacion,
+                            'MANTENIMIENTO',
+                            `Hab. ${habitacion.numero} → Mantenimiento`
+                        )}
+                        className="w-full py-0.5 text-[10px] text-gray-400
+                         hover:text-amber-600 transition-colors disabled:opacity-40"
+                    >
+                        Mantenimiento
+                    </button>
+                </div>
             )}
         </div>
     )

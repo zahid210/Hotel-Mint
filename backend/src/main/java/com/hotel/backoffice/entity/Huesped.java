@@ -7,7 +7,13 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Entity
-@Table(name = "huespedes")
+@Table(
+        name = "huespedes",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_huespedes_tipo_nro",
+                columnNames = {"tipo_documento", "nro_documento"}
+        )
+)
 @Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Huesped {
 
@@ -25,7 +31,7 @@ public class Huesped {
     @Column(name = "tipo_documento", nullable = false, length = 20)
     private TipoDocumento tipoDocumento;
 
-    @Column(name = "nro_documento", nullable = false, unique = true, length = 30)
+    @Column(name = "nro_documento", nullable = false, length = 30)
     private String nroDocumento;
 
     private String telefono;
@@ -35,12 +41,22 @@ public class Huesped {
     @Column(name = "fecha_nacimiento")
     private LocalDate fechaNacimiento;
 
-    @Column(name = "created_at", updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
+        LocalDateTime ahora = LocalDateTime.now();
+        this.createdAt = ahora;
+        this.updatedAt = ahora;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
     }
 
     public enum TipoDocumento {

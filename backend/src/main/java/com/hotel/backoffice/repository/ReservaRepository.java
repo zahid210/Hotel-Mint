@@ -35,6 +35,8 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
 
     boolean existsByHabitacionId(Integer habitacionId);
     boolean existsByHabitacionIdAndEstado(Integer habitacionId, EstadoReserva estado);
+    boolean existsByHabitacionIdAndEstadoAndFechaSalidaBefore(
+            Integer habitacionId, EstadoReserva estado, LocalDate fecha);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Reserva r JOIN FETCH r.habitacion JOIN FETCH r.huesped WHERE r.id = :id")
@@ -77,32 +79,47 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
 
     // Búsqueda paginada con filtros opcionales (estado múltiple + texto).
     // Solo se hace JOIN FETCH de relaciones to-one para no romper la paginación.
-    @Query("""
-        SELECT r FROM Reserva r
-        JOIN FETCH r.habitacion h
-        JOIN FETCH r.huesped hu
-        WHERE (:sinEstados = true OR r.estado IN :estados)
-          AND (:q = '' OR LOWER(hu.nombre) LIKE :q ESCAPE '\\'
-               OR LOWER(hu.apellido) LIKE :q ESCAPE '\\'
-               OR LOWER(CONCAT(hu.nombre, ' ', hu.apellido)) LIKE :q ESCAPE '\\'
-               OR LOWER(hu.nroDocumento) LIKE :q ESCAPE '\\'
-               OR LOWER(h.numero) LIKE :q ESCAPE '\\')
-    """)
+    @Query(
+        value = """
+            SELECT r FROM Reserva r
+            JOIN FETCH r.habitacion h
+            JOIN FETCH r.huesped hu
+            WHERE (:sinEstados = true OR r.estado IN :estados)
+              AND (:q = '' OR LOWER(hu.nombre) LIKE :q ESCAPE '\\'
+                   OR LOWER(hu.apellido) LIKE :q ESCAPE '\\'
+                   OR LOWER(CONCAT(hu.nombre, ' ', hu.apellido)) LIKE :q ESCAPE '\\'
+                   OR LOWER(hu.nroDocumento) LIKE :q ESCAPE '\\'
+                   OR LOWER(h.numero) LIKE :q ESCAPE '\\')
+        """,
+        countQuery = """
+            SELECT COUNT(r) FROM Reserva r
+            JOIN r.habitacion h
+            JOIN r.huesped hu
+            WHERE (:sinEstados = true OR r.estado IN :estados)
+              AND (:q = '' OR LOWER(hu.nombre) LIKE :q ESCAPE '\\'
+                   OR LOWER(hu.apellido) LIKE :q ESCAPE '\\'
+                   OR LOWER(CONCAT(hu.nombre, ' ', hu.apellido)) LIKE :q ESCAPE '\\'
+                   OR LOWER(hu.nroDocumento) LIKE :q ESCAPE '\\'
+                   OR LOWER(h.numero) LIKE :q ESCAPE '\\')
+        """
+    )
     Page<Reserva> buscar(
             @Param("sinEstados") boolean sinEstados,
             @Param("estados") Collection<EstadoReserva> estados,
             @Param("q") String q,
             Pageable pageable);
 
+    @Query("SELECT r.estado, COUNT(r) FROM Reserva r GROUP BY r.estado")
+    List<Object[]> contarPorEstado();
+
     long countByEstado(EstadoReserva estado);
 
     long countByEstadoIn(Collection<EstadoReserva> estados);
 
-    // --- Reportes: incluye late checkouts cuyo checkoutReal cae en el período ---
+    // --- Reportes: incluye late checkouts cuyo checkoutReal cae en el período (sin cargar huesped innecesariamente) ---
     @Query("""
         SELECT r FROM Reserva r
         JOIN FETCH r.habitacion
-        JOIN FETCH r.huesped
         WHERE r.estado <> 'CANCELADA'
           AND r.fechaEntrada <= :fin
           AND (r.fechaSalida >= :inicio OR (r.checkoutReal IS NOT NULL AND r.checkoutReal >= :inicioDt))

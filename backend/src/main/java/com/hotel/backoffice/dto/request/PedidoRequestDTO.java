@@ -10,7 +10,7 @@ public record PedidoRequestDTO(
         @NotNull(message = "La reserva es obligatoria")
         UUID reservaId,
 
-        @NotEmpty(message = "Selecciona al menos un plato")
+        @NotEmpty(message = "Selecciona al menos un producto")
         @Size(max = 50, message = "No se pueden incluir más de 50 ítems por pedido")
         List<@Valid ItemPedido> items,
 
@@ -18,7 +18,7 @@ public record PedidoRequestDTO(
         String notas
 ) {
     public record ItemPedido(
-            @NotNull(message = "El plato es obligatorio")
+            @NotNull(message = "El producto es obligatorio")
             Integer menuItemId,
 
             @NotNull(message = "La cantidad es obligatoria")

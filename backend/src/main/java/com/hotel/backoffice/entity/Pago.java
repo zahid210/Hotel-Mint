@@ -15,6 +15,9 @@ public class Pago {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Version
+    private Long version;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "reserva_id", nullable = false)
     private Reserva reserva;
@@ -33,7 +36,7 @@ public class Pago {
 
     private String referencia;
 
-    @Column(name = "fecha_pago")
+    @Column(name = "fecha_pago", nullable = false)
     private LocalDateTime fechaPago;
 
     @ManyToOne(fetch = FetchType.LAZY)

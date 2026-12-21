@@ -23,6 +23,7 @@ public record ReservaRequestDTO(
 
         @NotBlank(message = "El tipo de documento es obligatorio")
         @Pattern(regexp = "DNI|PASAPORTE|CE",
+                 flags = Pattern.Flag.CASE_INSENSITIVE,
                  message = "El tipo de documento debe ser DNI, PASAPORTE o CE")
         String tipoDocumento,
 

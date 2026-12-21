@@ -9,6 +9,7 @@ import java.util.UUID;
 public record PedidoResponseDTO(
         UUID                         id,
         UUID                         reservaId,
+        String                       estadoReserva,
         Integer                      habitacionId,
         String                       habitacionNumero,
         String                       nombreHuesped,
@@ -20,11 +21,13 @@ public record PedidoResponseDTO(
         List<PedidoItemResponseDTO>  items
 ) {
     public static PedidoResponseDTO from(Pedido p) {
+        var hab = p.getReserva().getHabitacion();
         return new PedidoResponseDTO(
                 p.getId(),
                 p.getReserva().getId(),
-                p.getHabitacion().getId(),
-                p.getHabitacion().getNumero(),
+                p.getReserva().getEstado().name(),
+                hab.getId(),
+                hab.getNumero(),
                 p.getReserva().getHuesped().getNombre()
                         + " " + p.getReserva().getHuesped().getApellido(),
                 p.getEstado().name(),

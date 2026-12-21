@@ -44,27 +44,30 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
     const [errorForm,      setErrorForm]      = useState<string | null>(null)
     const [eliminandoId,   setEliminandoId]   = useState<number | null>(null)
     const [habAEliminar,   setHabAEliminar]   = useState<Habitacion | null>(null)
+    const [cambiandoId,    setCambiandoId]    = useState<number | null>(null)
 
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
 
-    const cargar = useCallback(async (manual = false) => {
+    const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
         try {
             if (manual) setRefrescando(true)
             setError(null)
             const data = await habitacionService.listarTodas()
-            if (id !== secuencia.current) return
+            if (id !== secuencia.current) return false
             setHabitaciones(ordenarHabitaciones(data))
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return true
         } catch (e: unknown) {
-            if (esSesionExpirada(e)) return
-            if (id !== secuencia.current) return
+            if (esSesionExpirada(e)) return false
+            if (id !== secuencia.current) return false
             setError(e instanceof Error ? e.message : 'Error de conexión')
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return false
         } finally {
             if (id === secuencia.current && manual) setRefrescando(false)
         }
@@ -127,6 +130,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
 
     const guardar = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (guardando) return
         const numLimpio = numero.trim().toUpperCase()
         const pisoNum = Number(piso)
         const capNum = Number(capacidad)
@@ -142,8 +146,11 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
         if (!Number.isInteger(capNum) || capNum < 1 || capNum > 10) {
             return setErrorForm('La capacidad debe estar entre 1 y 10')
         }
-        if (!precioNum || precioNum <= 0) {
-            return setErrorForm('El precio por noche debe ser mayor a 0')
+        if (!Number.isFinite(precioNum) || precioNum <= 0 || precioNum > 99999999.99) {
+            return setErrorForm('El precio por noche debe ser mayor a 0 y válido')
+        }
+        if (Math.round(precioNum * 100) !== precioNum * 100) {
+            return setErrorForm('El precio por noche debe tener como máximo 2 decimales')
         }
 
         const payload: HabitacionForm = {
@@ -198,6 +205,27 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
         }
     }
 
+    const alternarMantenimiento = async (h: Habitacion) => {
+        const destino = h.estado === 'MANTENIMIENTO' ? 'LIBRE' : 'MANTENIMIENTO'
+        setCambiandoId(h.id)
+        try {
+            const actualizada = await habitacionService.cambiarEstado(h.id, destino)
+            setHabitaciones(prev => prev.map(item => item.id === h.id ? actualizada : item))
+            onMensaje(
+                destino === 'MANTENIMIENTO'
+                    ? `Habitación ${h.numero} puesta en mantenimiento`
+                    : `Habitación ${h.numero} habilitada como libre`
+            )
+            onCambio?.()
+        } catch (e: unknown) {
+            if (!esSesionExpirada(e)) {
+                onMensaje(e instanceof Error ? e.message : 'No se pudo cambiar el estado')
+            }
+        } finally {
+            setCambiandoId(null)
+        }
+    }
+
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
 
@@ -241,7 +269,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar(true).then(() => onMensaje('Habitaciones actualizadas'))}
+                    onRefresh={() => cargar(true).then(ok => { if (ok) onMensaje('Habitaciones actualizadas') })}
                     cargando={refrescando}
                     refreshAriaLabel="Actualizar habitaciones"
                     crear={{ onClick: abrirCrear, label: '+ Habitación' }}
@@ -306,6 +334,18 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                                             {h.descripcion ?? '—'}
                                         </td>
                                         <td className="t-td text-right whitespace-nowrap">
+                                            {h.estado !== 'OCUPADA' && (
+                                                <RowAction
+                                                    color={h.estado === 'MANTENIMIENTO' ? 'verde' : 'gris'}
+                                                    onClick={() => void alternarMantenimiento(h)}
+                                                    disabled={cambiandoId === h.id}
+                                                    title={h.estado === 'MANTENIMIENTO' ? 'Habilitar habitación' : 'Pasar a mantenimiento'}
+                                                >
+                                                    {cambiandoId === h.id
+                                                        ? '...'
+                                                        : h.estado === 'MANTENIMIENTO' ? 'Habilitar' : 'Mantenimiento'}
+                                                </RowAction>
+                                            )}
                                             <RowAction
                                                 onClick={() => abrirEditar(h)}
                                                 title="Editar habitación"

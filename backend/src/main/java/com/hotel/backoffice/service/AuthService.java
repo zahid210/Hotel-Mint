@@ -11,6 +11,7 @@ import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.JwtTokenProvider;
 import com.hotel.backoffice.security.LoginRateLimiter;
 import com.hotel.backoffice.security.PasswordPolicy;
+import com.hotel.backoffice.security.SesionCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.*;
 import org.springframework.security.core.AuthenticationException;
@@ -36,6 +37,7 @@ public class AuthService {
     private final AuthenticationManager    authManager;
     private final LoginRateLimiter         rateLimiter;
     private final AuditoriaService         auditoriaService;
+    private final SesionCacheService       sesionCache;
     private final Clock                    clock;
 
     public record LoginResult(AuthResponseDTO usuario, String accessToken, String refreshToken) {}
@@ -44,28 +46,31 @@ public class AuthService {
     public LoginResult login(LoginRequestDTO dto, String ip, String userAgent) {
         String username = normalizarUsername(dto.username());
         if (rateLimiter.bloqueado(username, ip)) {
+            auditoriaService.registrarEventoSeguridad(username, null,
+                    "LOGIN_BLOQUEADO", "SesionUsuario", null,
+                    "Acceso bloqueado temporalmente por exceso de intentos fallidos.");
             throw new ThrottledException(
                     "Demasiados intentos fallidos. Intente nuevamente en 15 minutos."
             );
         }
 
         try {
-            // 1. Validar credenciales con Spring Security
             authManager.authenticate(
                     new UsernamePasswordAuthenticationToken(username, dto.password())
             );
         } catch (AuthenticationException e) {
             rateLimiter.registrarFallo(username, ip);
+            auditoriaService.registrarEventoSeguridad(username, null,
+                    "LOGIN_FALLIDO", "SesionUsuario", null,
+                    "Intento de inicio de sesión con credenciales inválidas.");
             throw new BadCredentialsException("Usuario o contraseña incorrectos.");
         }
 
         rateLimiter.limpiar(username);
 
-        // 2. Cargar usuario para armar la respuesta
         Usuario usuario = repo.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
-        // 3. Crear sesión server-side y emitir access + refresh (rotatorio)
         LocalDateTime ahora = LocalDateTime.now(clock);
         UUID refreshJti = UUID.randomUUID();
         SesionUsuario sesion = sesionRepo.save(SesionUsuario.builder()
@@ -78,12 +83,22 @@ public class AuthService {
                 .userAgent(recortar(userAgent, 255))
                 .build());
 
+        auditoriaService.registrarEventoSeguridad(usuario.getUsername(), usuario.getId(),
+                "LOGIN_EXITOSO", "SesionUsuario", sesion.getId(),
+                "Inicio de sesión correcto (" + usuario.getRol() + ").");
+
         return emitirTokens(usuario, sesion, refreshJti);
     }
 
     // ── REFRESH (rotación de token con detección de reuso) ───
     @Transactional(noRollbackFor = BadCredentialsException.class)
     public LoginResult refresh(String refreshToken, String ip, String userAgent) {
+        if (rateLimiter.refreshBloqueado(ip)) {
+            throw new ThrottledException(
+                    "Demasiadas solicitudes de renovación de sesión. Espere unos minutos."
+            );
+        }
+
         JwtTokenProvider.RefreshTokenData data =
                 tokenProvider.validarRefreshToken(refreshToken);
         if (data == null) {
@@ -96,15 +111,18 @@ public class AuthService {
         LocalDateTime ahora = LocalDateTime.now(clock);
         if (!sesion.estaActiva(ahora)
                 || !sesion.getUsuario().getUsername().equalsIgnoreCase(data.username())) {
+            sesionCache.invalidar(sesion.getId());
             throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
         }
 
-        // Detección de robo/reuso (RFC 9700): si se reutiliza un refresh token ya rotado,
-        // se revoca inmediatamente toda la sesión.
+        // Detección de robo/reuso (RFC 9700)
         if (!Objects.equals(sesion.getRefreshJti(), data.jti())) {
             sesion.setRevokedAt(ahora);
             sesionRepo.save(sesion);
-            auditoriaService.registrar("REUSO_REFRESH_TOKEN", "SesionUsuario", sesion.getId(),
+            sesionCache.invalidar(sesion.getId());
+            auditoriaService.registrarEventoSeguridad(
+                    sesion.getUsuario().getUsername(), sesion.getUsuario().getId(),
+                    "REUSO_REFRESH_TOKEN", "SesionUsuario", sesion.getId(),
                     "Reutilización detectada de refresh token para " + sesion.getUsuario().getUsername()
                             + "; sesión revocada.");
             throw new BadCredentialsException("Sesión expirada o revocada. Inicie sesión nuevamente.");
@@ -114,10 +132,10 @@ public class AuthService {
         if (!Boolean.TRUE.equals(usuario.getActivo())) {
             sesion.setRevokedAt(ahora);
             sesionRepo.save(sesion);
+            sesionCache.invalidar(sesion.getId());
             throw new BadCredentialsException("La cuenta está desactivada.");
         }
 
-        // Rotación: el refresh token anterior queda invalidado al cambiar su jti
         UUID nuevoJti = UUID.randomUUID();
         sesion.setRefreshJti(nuevoJti);
         sesion.setExpiresAt(ahora.plusNanos(tokenProvider.getRefreshExpirationMs() * 1_000_000));
@@ -125,6 +143,7 @@ public class AuthService {
         sesion.setIp(recortar(ip, 45));
         sesion.setUserAgent(recortar(userAgent, 255));
         sesionRepo.save(sesion);
+        sesionCache.invalidar(sesion.getId());
 
         return emitirTokens(usuario, sesion, nuevoJti);
     }
@@ -143,12 +162,18 @@ public class AuthService {
         }
         if (sessionId == null) return;
 
-        sesionRepo.findById(sessionId).ifPresent(sesion -> {
+        final UUID sid = sessionId;
+        sesionRepo.findWithUsuarioById(sid).ifPresent(sesion -> {
             if (sesion.getRevokedAt() == null) {
                 sesion.setRevokedAt(LocalDateTime.now(clock));
                 sesionRepo.save(sesion);
+                auditoriaService.registrarEventoSeguridad(
+                        sesion.getUsuario().getUsername(), sesion.getUsuario().getId(),
+                        "LOGOUT", "SesionUsuario", sesion.getId(),
+                        "Cierre de sesión registrado.");
             }
         });
+        sesionCache.invalidar(sid);
     }
 
     // ── REGISTER (solo ADMIN) ─────────────────────────────────

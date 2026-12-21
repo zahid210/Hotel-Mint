@@ -44,22 +44,24 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
 
-    const cargar = useCallback(async (manual = false) => {
+    const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
         try {
             if (manual) setRefrescando(true)
             setError(null)
             const data = await menuService.listar()
-            if (id !== secuencia.current) return
+            if (id !== secuencia.current) return false
             setItems(data)
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return true
         } catch (e: unknown) {
-            if (esSesionExpirada(e)) return
-            if (id !== secuencia.current) return
+            if (esSesionExpirada(e)) return false
+            if (id !== secuencia.current) return false
             setError(e instanceof Error ? e.message : 'Error de conexión')
             yaCargoRef.current = true
             setCargadoInicial(true)
+            return false
         } finally {
             if (id === secuencia.current && manual) setRefrescando(false)
         }
@@ -106,10 +108,16 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
 
     const guardar = async (e: React.FormEvent) => {
         e.preventDefault()
+        if (guardando) return
         const nombre = form.nombre.trim()
         const precio = Number(precioInput)
         if (!nombre) return setErrorForm('El nombre del producto es obligatorio')
-        if (!precio || precio <= 0) return setErrorForm('El precio debe ser mayor a 0')
+        if (!Number.isFinite(precio) || precio <= 0 || precio > 99999999.99) {
+            return setErrorForm('El precio debe ser mayor a 0 y válido')
+        }
+        if (Math.round(precio * 100) !== precio * 100) {
+            return setErrorForm('El precio debe tener como máximo 2 decimales')
+        }
 
         setGuardando(true)
         setErrorForm(null)
@@ -173,7 +181,7 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
                 />
 
                 <ToolbarActions
-                    onRefresh={() => cargar(true).then(() => onMensaje('Tienda actualizada'))}
+                    onRefresh={() => cargar(true).then(ok => { if (ok) onMensaje('Tienda actualizada') })}
                     cargando={refrescando}
                     refreshAriaLabel="Actualizar tienda"
                     crear={esAdmin ? { onClick: abrirCrear, label: '+ Producto' } : undefined}

@@ -4,6 +4,7 @@ import com.hotel.backoffice.entity.IdempotenciaClave;
 import com.hotel.backoffice.repository.IdempotenciaClaveRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -74,7 +75,22 @@ public class IdempotenciaService {
         }
 
         T resultado = accion.get();
-        registrar(normalizada, entidad, idExtractor.apply(resultado), statusCode, resultado);
+        try {
+            registrar(normalizada, entidad, idExtractor.apply(resultado), statusCode, resultado);
+        } catch (DataIntegrityViolationException ex) {
+            // Carrera concurrente con la misma clave: devolver la respuesta ya persistida
+            Optional<IdempotenciaClave> yaGuardada = repo.findById(normalizada);
+            if (yaGuardada.isPresent()) {
+                IdempotenciaClave registro = yaGuardada.get();
+                if (!entidad.equals(registro.getEntidad())) {
+                    throw new IllegalStateException(
+                            "La clave de idempotencia ya fue utilizada para otra operación.");
+                }
+                T cached = deserializar(registro.getRespuestaJson(), targetClass);
+                return ResponseEntity.status(registro.getStatusCode()).body(cached);
+            }
+            throw ex;
+        }
         return ResponseEntity.status(statusCode).body(resultado);
     }
 

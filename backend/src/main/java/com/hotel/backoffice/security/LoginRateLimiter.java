@@ -2,8 +2,10 @@ package com.hotel.backoffice.security;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.Deque;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -14,9 +16,11 @@ public class LoginRateLimiter {
 
     private static final int MAX_INTENTOS_USUARIO = 5;
     private static final int MAX_INTENTOS_IP      = 20;
+    private static final int MAX_REFRESH_IP       = 60;
     private static final Duration VENTANA         = Duration.ofMinutes(15);
 
-    // Bounded caches with automatic eviction after 15 minutes to prevent memory leaks
+    private final Clock clock;
+
     private final Cache<String, Deque<Long>> intentosUsuario = Caffeine.newBuilder()
             .expireAfterWrite(15, TimeUnit.MINUTES)
             .maximumSize(5000)
@@ -26,6 +30,20 @@ public class LoginRateLimiter {
             .expireAfterWrite(15, TimeUnit.MINUTES)
             .maximumSize(5000)
             .build();
+
+    private final Cache<String, Deque<Long>> refreshPorIp = Caffeine.newBuilder()
+            .expireAfterWrite(15, TimeUnit.MINUTES)
+            .maximumSize(5000)
+            .build();
+
+    @Autowired
+    public LoginRateLimiter(Clock clock) {
+        this.clock = clock;
+    }
+
+    public LoginRateLimiter() {
+        this(Clock.systemDefaultZone());
+    }
 
     public boolean bloqueado(String username) {
         return estaBloqueado(intentosUsuario, normalizar(username), MAX_INTENTOS_USUARIO);
@@ -38,6 +56,16 @@ public class LoginRateLimiter {
         if (ip != null && !ip.isBlank() && estaBloqueado(intentosIp, ip.trim(), MAX_INTENTOS_IP)) {
             return true;
         }
+        return false;
+    }
+
+    public boolean refreshBloqueado(String ip) {
+        if (ip == null || ip.isBlank()) return false;
+        String key = ip.trim();
+        if (estaBloqueado(refreshPorIp, key, MAX_REFRESH_IP)) {
+            return true;
+        }
+        registrarEnCache(refreshPorIp, key, MAX_REFRESH_IP);
         return false;
     }
 
@@ -63,7 +91,7 @@ public class LoginRateLimiter {
         Deque<Long> cola = cache.getIfPresent(key);
         if (cola == null) return false;
 
-        long ahora = System.currentTimeMillis();
+        long ahora = clock.millis();
         while (!cola.isEmpty() && ahora - cola.peekFirst() > VENTANA.toMillis()) {
             cola.pollFirst();
         }
@@ -78,7 +106,7 @@ public class LoginRateLimiter {
         if (key == null || key.isBlank()) return;
         Deque<Long> cola = cache.get(key, k -> new ConcurrentLinkedDeque<>());
         if (cola != null) {
-            cola.addLast(System.currentTimeMillis());
+            cola.addLast(clock.millis());
             while (cola.size() > maxIntentos) {
                 cola.pollFirst();
             }

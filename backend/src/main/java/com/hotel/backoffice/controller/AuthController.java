@@ -6,11 +6,14 @@ import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.AuthCookieService;
+import com.hotel.backoffice.security.UserPrincipal;
 import com.hotel.backoffice.service.AuthService;
+import com.hotel.backoffice.util.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,6 +32,9 @@ public class AuthController {
     private final UsuarioRepository  usuarioRepo;
     private final AuthCookieService  cookieService;
 
+    @Value("${app.security.trust-proxy-headers:false}")
+    private boolean trustProxyHeaders;
+
     public record MeResponse(String username, String nombre, String rol) {}
 
     @PostMapping("/login")
@@ -37,7 +43,7 @@ public class AuthController {
                                  HttpServletResponse response) {
         var resultado = authService.login(
                 dto,
-                com.hotel.backoffice.util.ClientIpResolver.getClientIp(request),
+                ClientIpResolver.getClientIp(request, trustProxyHeaders),
                 request.getHeader("User-Agent")
         );
         cookieService.escribirCookies(response, resultado.accessToken(), resultado.refreshToken());
@@ -54,7 +60,7 @@ public class AuthController {
         }
         var resultado = authService.refresh(
                 refreshToken,
-                com.hotel.backoffice.util.ClientIpResolver.getClientIp(request),
+                ClientIpResolver.getClientIp(request, trustProxyHeaders),
                 request.getHeader("User-Agent")
         );
         cookieService.escribirCookies(response, resultado.accessToken(), resultado.refreshToken());
@@ -66,15 +72,16 @@ public class AuthController {
     public void logout(
             @CookieValue(value = AuthCookieService.REFRESH_COOKIE, required = false) String refreshToken,
             @CookieValue(value = AuthCookieService.ACCESS_COOKIE, required = false) String accessToken,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
             HttpServletResponse response) {
-        authService.logout(StringUtils.hasText(refreshToken) ? refreshToken : accessToken);
+        String token = StringUtils.hasText(refreshToken) ? refreshToken : accessToken;
+        if (!StringUtils.hasText(token) && StringUtils.hasText(authHeader) && authHeader.startsWith("Bearer ")) {
+            token = authHeader.substring(7);
+        }
+        authService.logout(token);
         cookieService.limpiarCookies(response);
     }
 
-    /**
-     * Fuerza la creación de la cookie CSRF antes de la primera petición mutante.
-     * Es público porque todavía no existe sesión autenticada.
-     */
     @GetMapping("/csrf")
     public ResponseEntity<Void> csrf(CsrfToken csrfToken) {
         csrfToken.getToken();
@@ -88,9 +95,11 @@ public class AuthController {
         return authService.register(dto);
     }
 
-    // Usado como healthcheck autenticado y para revalidar la sesión
     @GetMapping("/me")
     public MeResponse me(Authentication auth) {
+        if (auth.getPrincipal() instanceof UserPrincipal principal) {
+            return new MeResponse(principal.username(), principal.nombre(), principal.rol().name());
+        }
         Usuario u = usuarioRepo.findByUsername(auth.getName())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Usuario no encontrado: " + auth.getName()));

@@ -231,10 +231,11 @@ body {
 .dark .bg-white      { background-color: rgb(var(--surface)); }
 .dark .bg-white\/80  { background-color: rgb(var(--surface-hover)); }
 
-/* ── Sólidos (puntos/botones de estado) ─────────────────── */
-.dark .bg-red-500, .dark .bg-red-600 { background-color: #f87171; }
+/* ── Sólidos (puntos/botones de estado — contraste WCAG AA con text-white) ─ */
+.dark .bg-red-500                    { background-color: #ef4444; }
+.dark .bg-red-600                    { background-color: #dc2626; }
 .dark .bg-green-500                  { background-color: #34d399; }
-.dark .bg-amber-500, .dark .bg-amber-600 { background-color: #fbbf24; }
+.dark .bg-amber-500, .dark .bg-amber-600 { background-color: #b45309; }
 .dark .bg-blue-500                   { background-color: #60a5fa; }
 
 /* ── Fondos suaves translúcidos → tintes sobre oscuro ───── */

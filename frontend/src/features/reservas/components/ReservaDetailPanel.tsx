@@ -93,12 +93,17 @@ export function ReservaDetailPanel({
         const cambioReserva = ultimaReservaIdRef.current !== reserva.id
         ultimaReservaIdRef.current = reserva.id
         if (cambioReserva) {
+            setCuenta(null)
             setConfirmandoCancelacion(false)
             setConfirmandoCheckoutDeuda(false)
             setErrorAccion(null)
         }
         void cargarCuenta(!cambioReserva)
     }, [reserva.id, reserva.totalEstancia, reserva.totalConsumo, cargarCuenta])
+
+    useEffect(() => () => {
+        secuenciaCuenta.current += 1
+    }, [])
 
     const excedida =
         reserva.estado === 'CHECKIN' &&
@@ -110,7 +115,9 @@ export function ReservaDetailPanel({
 
     const cargoExtra = Number(reserva.cargoHorasExtra ?? 0)
     const totalFinal = Number(
-        reserva.totalEstancia ?? (Number(reserva.noches ?? 1) * Number(reserva.precioNoche ?? 0))
+        cuenta?.totalEstancia
+        ?? reserva.totalEstancia
+        ?? (Number(reserva.noches ?? 1) * Number(reserva.precioNoche ?? 0))
     )
     const horasExtra = reserva.horasExtra ?? 0
 
@@ -139,7 +146,15 @@ export function ReservaDetailPanel({
     }
 
     const handleCheckOutClick = () => {
-        if (cuenta && cuenta.saldoPendiente > 0) {
+        if (cargandoCuenta && !cuenta) {
+            setErrorAccion('Espera un momento mientras se verifica el estado de cuenta.')
+            return
+        }
+        if (errorCuenta || !cuenta) {
+            setErrorAccion('No se pudo verificar el saldo pendiente. Reintenta cargar la cuenta antes de registrar la salida.')
+            return
+        }
+        if (cuenta.saldoPendiente > 0 || excedida) {
             setConfirmandoCheckoutDeuda(true)
             return
         }
@@ -481,9 +496,11 @@ export function ReservaDetailPanel({
 
             <ConfirmModal
                 abierto={confirmandoCheckoutDeuda}
-                titulo="Saldo pendiente de pago"
+                titulo={excedida ? 'Confirmar salida con cargo adicional' : 'Saldo pendiente de pago'}
                 mensaje={cuenta
-                    ? `La habitación ${reserva.habitacionNumero} tiene un saldo pendiente de ${formatSoles(cuenta.saldoPendiente)}. ¿Desea registrar la salida de todas formas?`
+                    ? excedida
+                        ? `La habitación ${reserva.habitacionNumero} superó su fecha de salida (saldo actual ${formatSoles(cuenta.saldoPendiente)}). Al registrar la salida se añadirá automáticamente el cargo por noches adicionales. ¿Deseas continuar?`
+                        : `La habitación ${reserva.habitacionNumero} tiene un saldo pendiente de ${formatSoles(cuenta.saldoPendiente)}. ¿Desea registrar la salida de todas formas?`
                     : ''}
                 textoConfirmar="Registrar salida igual"
                 procesando={isBusy}

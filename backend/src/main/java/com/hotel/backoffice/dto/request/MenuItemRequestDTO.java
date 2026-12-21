@@ -5,7 +5,7 @@ import java.math.BigDecimal;
 
 public record MenuItemRequestDTO(
 
-        @NotBlank(message = "El nombre del plato es obligatorio")
+        @NotBlank(message = "El nombre del producto es obligatorio")
         @Size(max = 100, message = "El nombre no puede exceder 100 caracteres")
         String nombre,
 

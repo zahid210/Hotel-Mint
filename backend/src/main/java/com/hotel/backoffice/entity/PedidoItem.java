@@ -23,6 +23,10 @@ public class PedidoItem {
     @JoinColumn(name = "menu_item_id", nullable = false)
     private MenuItem menuItem;
 
+    // Nombre congelado al momento del pedido para preservar el histórico ante cambios del catálogo.
+    @Column(name = "nombre_item", nullable = false, length = 100)
+    private String nombreItem;
+
     @Column(nullable = false)
     private Integer cantidad;
 
