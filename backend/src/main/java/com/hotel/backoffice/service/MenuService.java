@@ -25,8 +25,8 @@ public class MenuService {
     @Transactional(readOnly = true)
     public List<MenuItemResponseDTO> listar(boolean soloDisponibles) {
         List<MenuItem> items = soloDisponibles
-                ? menuRepo.findByDisponibleTrueOrderByCategoriaAscNombreAsc()
-                : menuRepo.findAllByOrderByCategoriaAscNombreAsc();
+                ? menuRepo.findByDisponibleTrueOrderByNombreAsc()
+                : menuRepo.findAllByOrderByNombreAsc();
         return items.stream().map(MenuItemResponseDTO::from).toList();
     }
 
@@ -37,7 +37,6 @@ public class MenuService {
                 .nombre(dto.nombre().trim())
                 .descripcion(dto.descripcion() != null && !dto.descripcion().isBlank()
                         ? dto.descripcion().trim() : null)
-                .categoria(dto.categoria().trim())
                 .precio(dto.precio())
                 .disponible(dto.disponible() != null ? dto.disponible() : true)
                 .build());
@@ -55,7 +54,6 @@ public class MenuService {
         item.setNombre(dto.nombre().trim());
         item.setDescripcion(dto.descripcion() != null && !dto.descripcion().isBlank()
                 ? dto.descripcion().trim() : null);
-        item.setCategoria(dto.categoria().trim());
         item.setPrecio(dto.precio());
         if (dto.disponible() != null) {
             item.setDisponible(dto.disponible());
@@ -90,9 +88,6 @@ public class MenuService {
     private void validar(MenuItemRequestDTO dto) {
         if (dto.nombre() == null || dto.nombre().isBlank()) {
             throw new IllegalArgumentException("El nombre del plato es obligatorio.");
-        }
-        if (dto.categoria() == null || dto.categoria().isBlank()) {
-            throw new IllegalArgumentException("La categoría es obligatoria.");
         }
         if (dto.precio() == null || dto.precio().signum() <= 0) {
             throw new IllegalArgumentException("El precio debe ser mayor que cero.");

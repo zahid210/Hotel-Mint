@@ -1,5 +1,5 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { formatSoles, capitalizar } from '@/lib/format'
+import { formatSoles, normalizarTexto } from '@/lib/format'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import { Modal } from '@/components/Modal'
@@ -8,8 +8,6 @@ import {
     menuService,
     MenuItem,
     MenuItemForm,
-    CATEGORIAS,
-    LABEL_CATEGORIA,
 } from '@/services/menuService'
 
 interface Props {
@@ -18,7 +16,7 @@ interface Props {
 
 const FORM_VACIO: MenuItemForm = {
     nombre: '', descripcion: null,
-    categoria: 'SNACKS', precio: 0, disponible: true,
+    precio: 0, disponible: true,
 }
 
 export function MenuPage({ onMensaje }: Props) {
@@ -28,7 +26,6 @@ export function MenuPage({ onMensaje }: Props) {
     const [items,     setItems]     = useState<MenuItem[]>([])
     const [cargando,  setCargando]  = useState(true)
     const [error,     setError]     = useState<string | null>(null)
-    const [filtroCat, setFiltroCat] = useState<string>('TODAS')
     const [busqueda,  setBusqueda]  = useState('')
 
     const [modalAbierto,   setModalAbierto]   = useState(false)
@@ -56,15 +53,13 @@ export function MenuPage({ onMensaje }: Props) {
     useEffect(() => { void cargar() }, [cargar])
 
     const filtradas = useMemo(() => {
-        let lista = [...items]
-        if (filtroCat !== 'TODAS') lista = lista.filter(i => i.categoria === filtroCat)
-        const q = busqueda.toLowerCase().trim()
-        if (q) lista = lista.filter(i =>
-            i.nombre.toLowerCase().includes(q) ||
-            (i.descripcion ?? '').toLowerCase().includes(q)
+        const q = normalizarTexto(busqueda).trim()
+        if (!q) return items
+        return items.filter(i =>
+            normalizarTexto(i.nombre).includes(q) ||
+            normalizarTexto(i.descripcion).includes(q)
         )
-        return lista
-    }, [items, filtroCat, busqueda])
+    }, [items, busqueda])
 
     const abrirCrear = () => {
         setEditando(null)
@@ -79,7 +74,6 @@ export function MenuPage({ onMensaje }: Props) {
         setForm({
             nombre: item.nombre,
             descripcion: item.descripcion ?? '',
-            categoria: item.categoria,
             precio: item.precio,
             disponible: item.disponible,
         })
@@ -93,7 +87,6 @@ export function MenuPage({ onMensaje }: Props) {
         const nombre = form.nombre.trim()
         const precio = Number(precioInput)
         if (!nombre) return setErrorForm('El nombre del producto es obligatorio')
-        if (!form.categoria) return setErrorForm('Selecciona una categoría')
         if (!precio || precio <= 0) return setErrorForm('El precio debe ser mayor a 0')
 
         setGuardando(true)
@@ -151,19 +144,6 @@ export function MenuPage({ onMensaje }: Props) {
         <div className="flex flex-col h-full min-h-0 gap-4">
 
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
-                <div className="t-seg flex-wrap">
-                    {(['TODAS', ...CATEGORIAS] as string[]).map(c => (
-                        <button
-                            key={c}
-                            type="button"
-                            onClick={() => setFiltroCat(c)}
-                            className={`t-seg-btn ${filtroCat === c ? 't-seg-btn--active' : ''}`}
-                        >
-                            {c === 'TODAS' ? 'Todo' : capitalizar(LABEL_CATEGORIA[c] ?? c)}
-                        </button>
-                    ))}
-                </div>
-
                 <input
                     type="text"
                     value={busqueda}
@@ -195,7 +175,7 @@ export function MenuPage({ onMensaje }: Props) {
                     <table className="w-full border-collapse text-[13px]">
                         <thead className="sticky top-0 z-10">
                             <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
-                                {['Producto', 'Descripción', 'Categoría', 'Precio', 'Estado', '']
+                                {['Producto', 'Descripción', 'Precio', 'Estado', '']
                                     .map((col, i) => (
                                         <th key={i} className="t-th">{col}</th>
                                     ))}
@@ -212,11 +192,6 @@ export function MenuPage({ onMensaje }: Props) {
                                     </td>
                                     <td className="t-td text-gray-400 max-w-64 truncate">
                                         {item.descripcion ?? '—'}
-                                    </td>
-                                    <td className="t-td">
-                                        <span className="t-badge bg-gray-100 text-gray-600 border-transparent">
-                                            {capitalizar(LABEL_CATEGORIA[item.categoria] ?? item.categoria)}
-                                        </span>
                                     </td>
                                     <td className="t-td font-mono whitespace-nowrap">
                                         {formatSoles(item.precio)}
@@ -296,38 +271,19 @@ export function MenuPage({ onMensaje }: Props) {
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                        <div>
-                            <label className="t-label" htmlFor="mi-cat">
-                                Categoría *
-                            </label>
-                            <select
-                                id="mi-cat"
-                                value={form.categoria}
-                                onChange={e => setForm({ ...form, categoria: e.target.value })}
-                                className="t-input"
-                            >
-                                {CATEGORIAS.map(c => (
-                                    <option key={c} value={c}>
-                                        {capitalizar(LABEL_CATEGORIA[c])}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                        <div>
-                            <label className="t-label" htmlFor="mi-precio">
-                                Precio (S/) *
-                            </label>
-                            <input
-                                id="mi-precio"
-                                type="number"
-                                min="0.01"
-                                step="0.01"
-                                value={precioInput}
-                                onChange={e => setPrecioInput(e.target.value)}
-                                className="t-input"
-                            />
-                        </div>
+                    <div>
+                        <label className="t-label" htmlFor="mi-precio">
+                            Precio (S/) *
+                        </label>
+                        <input
+                            id="mi-precio"
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            value={precioInput}
+                            onChange={e => setPrecioInput(e.target.value)}
+                            className="t-input"
+                        />
                     </div>
 
                     <label className="flex items-center gap-2 text-[13px] text-gray-600 cursor-pointer">

@@ -28,3 +28,7 @@ export const formatSoles = (n: number | string) =>
 
 export const capitalizar = (s: string) =>
     s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : ''
+
+/** Normaliza texto para búsqueda: sin tildes/diacríticos y en minúsculas. */
+export const normalizarTexto = (s: string | null | undefined) =>
+    (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()

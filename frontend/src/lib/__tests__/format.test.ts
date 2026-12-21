@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatFecha, formatFechaHora, formatSoles, capitalizar } from '../format'
+import { formatFecha, formatFechaHora, formatSoles, capitalizar, normalizarTexto } from '../format'
 
 describe('format helpers', () => {
     it('formatea soles siempre con exactamente 2 decimales', () => {
@@ -22,5 +22,12 @@ describe('format helpers', () => {
     it('capitaliza textos correctamente', () => {
         expect(capitalizar('ADMIN')).toBe('Admin')
         expect(capitalizar('')).toBe('')
+    })
+
+    it('normaliza textos ignorando tildes y mayúsculas', () => {
+        expect(normalizarTexto('Café Instantáneo')).toBe('cafe instantaneo')
+        expect(normalizarTexto('MANÍ CONFITADO')).toBe('mani confitado')
+        expect(normalizarTexto('Guaraná')).toBe('guarana')
+        expect(normalizarTexto(null)).toBe('')
     })
 })

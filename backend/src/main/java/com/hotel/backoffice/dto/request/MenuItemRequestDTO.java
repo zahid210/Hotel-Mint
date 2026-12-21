@@ -12,10 +12,6 @@ public record MenuItemRequestDTO(
         @Size(max = 255, message = "La descripción no puede exceder 255 caracteres")
         String descripcion,
 
-        @NotBlank(message = "La categoría es obligatoria")
-        @Size(max = 50, message = "La categoría no puede exceder 50 caracteres")
-        String categoria,
-
         @NotNull(message = "El precio es obligatorio")
         @DecimalMin(value = "0.01", message = "El precio debe ser mayor que cero")
         @DecimalMax(value = "99999999.99", message = "El precio excede el máximo permitido")

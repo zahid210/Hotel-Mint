@@ -91,7 +91,7 @@ class AuditoriaSeguridadYRegresionTest {
                         .cookie(access, xsrf)
                         .header("X-XSRF-TOKEN", xsrf.getValue())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nombre\":\"Snack CSRF\",\"categoria\":\"SNACKS\",\"precio\":3.00,\"disponible\":true}"))
+                        .content("{\"nombre\":\"Snack CSRF\",\"precio\":3.00,\"disponible\":true}"))
                 .andExpect(status().isCreated());
     }
 

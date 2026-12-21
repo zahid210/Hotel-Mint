@@ -62,7 +62,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'reservas',   icon: '☰', label: 'Reservas',  roles: ['ADMIN', 'RECEPCIONISTA'] },
   { id: 'limpieza',   icon: '✧', label: 'Limpieza',  roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
   { id: 'pedidos',    icon: '≡', label: 'Pedidos',   roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'menu',       icon: '✦', label: 'Tienda',    roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'menu',       icon: '✦', label: 'Tienda',    roles: ['ADMIN'] },
   { id: 'reportes',   icon: '◎', label: 'Reportes',  roles: ['ADMIN'] },
   { id: 'usuarios',   icon: '▼', label: 'Usuarios',  roles: ['ADMIN'] },
   { id: 'auditorias', icon: '◈', label: 'Auditoría', roles: ['ADMIN'] },
@@ -312,7 +312,7 @@ export default function App() {
                     <PedidosPage onMensaje={mostrarMensaje} />
                   </Suspense>
               )}
-              {paginaEfectiva === 'menu' && !esLimpieza && (
+              {paginaEfectiva === 'menu' && rol === 'ADMIN' && (
                   <Suspense fallback={<Fallback texto="Cargando tienda..." />}>
                     <MenuPage onMensaje={mostrarMensaje} />
                   </Suspense>

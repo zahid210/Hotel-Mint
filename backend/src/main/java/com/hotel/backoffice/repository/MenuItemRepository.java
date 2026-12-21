@@ -6,6 +6,6 @@ import java.util.List;
 
 public interface MenuItemRepository extends JpaRepository<MenuItem, Integer> {
 
-    List<MenuItem> findAllByOrderByCategoriaAscNombreAsc();
-    List<MenuItem> findByDisponibleTrueOrderByCategoriaAscNombreAsc();
+    List<MenuItem> findAllByOrderByNombreAsc();
+    List<MenuItem> findByDisponibleTrueOrderByNombreAsc();
 }

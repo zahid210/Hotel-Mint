@@ -20,10 +20,6 @@ public class MenuItem {
     @Column(length = 255)
     private String descripcion;
 
-    // Categoría libre: Desayuno, Almuerzo, Cena, Bebidas, Snacks...
-    @Column(nullable = false, length = 50)
-    private String categoria;
-
     @Column(nullable = false, precision = 10, scale = 2)
     private BigDecimal precio;
 

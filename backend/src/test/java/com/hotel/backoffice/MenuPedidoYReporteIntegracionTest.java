@@ -101,7 +101,7 @@ class MenuPedidoYReporteIntegracionTest {
         MvcResult creado = mvc.perform(post("/api/v1/menu")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nombre\":\"Jugo Test\",\"descripcion\":\"Natural\",\"categoria\":\"BEBIDAS\",\"precio\":6.50,\"disponible\":true}"))
+                        .content("{\"nombre\":\"Jugo Test\",\"descripcion\":\"Natural\",\"precio\":6.50,\"disponible\":true}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.nombre").value("Jugo Test"))
                 .andReturn();
@@ -115,7 +115,7 @@ class MenuPedidoYReporteIntegracionTest {
         mvc.perform(put("/api/v1/menu/{id}", id)
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nombre\":\"Jugo Especial\",\"descripcion\":\"Natural\",\"categoria\":\"BEBIDAS\",\"precio\":7.50,\"disponible\":true}"))
+                        .content("{\"nombre\":\"Jugo Especial\",\"descripcion\":\"Natural\",\"precio\":7.50,\"disponible\":true}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.precio").value(7.5));
 
@@ -130,7 +130,7 @@ class MenuPedidoYReporteIntegracionTest {
     void pedidosValidanCantidadYBloqueanCancelacionTrasCheckout() throws Exception {
         Reserva res = crearReservaEnCheckIn(100.0);
         MenuItem item = menuRepo.save(MenuItem.builder()
-                .nombre("Agua IT").categoria("BEBIDAS").precio(BigDecimal.valueOf(5.00)).disponible(true).build());
+                .nombre("Agua IT").precio(BigDecimal.valueOf(5.00)).disponible(true).build());
 
         // H-07: cantidad negativa debe rechazarse con 400
         mvc.perform(post("/api/v1/pedidos")

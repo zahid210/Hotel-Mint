@@ -150,11 +150,10 @@ public class DataInitializer implements CommandLineRunner {
                 .build();
     }
 
-    private MenuItem bocadito(String nombre, String descripcion, String categoria, double precio) {
+    private MenuItem bocadito(String nombre, String descripcion, double precio) {
         return MenuItem.builder()
                 .nombre(nombre)
                 .descripcion(descripcion)
-                .categoria(categoria)
                 .precio(BigDecimal.valueOf(precio))
                 .disponible(true)
                 .build();
@@ -162,36 +161,36 @@ public class DataInitializer implements CommandLineRunner {
 
     private List<MenuItem> menuBocaditos() {
         return List.of(
-                bocadito("Cuates", "Bolsa 100 g", "SNACKS", 3.50),
-                bocadito("Chizitos", "Bolsa 100 g", "SNACKS", 2.50),
-                bocadito("Papitas fritas", "Bolsa 150 g", "SNACKS", 5.00),
-                bocadito("Gusanitos", "Bolsa 100 g", "SNACKS", 2.50),
-                bocadito("Canchita serrana", "Bolsa 120 g", "SNACKS", 4.00),
-                bocadito("Maní confitado", "Bolsa 150 g", "SNACKS", 3.00),
+                bocadito("Cuates", "Bolsa 100 g", 3.50),
+                bocadito("Chizitos", "Bolsa 100 g", 2.50),
+                bocadito("Papitas fritas", "Bolsa 150 g", 5.00),
+                bocadito("Gusanitos", "Bolsa 100 g", 2.50),
+                bocadito("Canchita serrana", "Bolsa 120 g", 4.00),
+                bocadito("Maní confitado", "Bolsa 150 g", 3.00),
 
-                bocadito("Galleta soda", "Paquete 2 unidades", "GALLETAS", 1.50),
-                bocadito("Galleta vainilla", "Paquete 2 unidades", "GALLETAS", 2.00),
-                bocadito("Galleta rellena de cacao", "Paquete 2 unidades", "GALLETAS", 2.50),
-                bocadito("Galleta con mermelada", "Paquete 2 unidades", "GALLETAS", 2.00),
-                bocadito("Galleta integral", "Paquete 2 unidades", "GALLETAS", 2.00),
+                bocadito("Galleta soda", "Paquete 2 unidades", 1.50),
+                bocadito("Galleta vainilla", "Paquete 2 unidades", 2.00),
+                bocadito("Galleta rellena de cacao", "Paquete 2 unidades", 2.50),
+                bocadito("Galleta con mermelada", "Paquete 2 unidades", 2.00),
+                bocadito("Galleta integral", "Paquete 2 unidades", 2.00),
 
-                bocadito("Chocolate oscuro", "Barra 50 g", "DULCES", 3.50),
-                bocadito("Caramelos surtidos", "Frasco 30 g", "DULCES", 2.00),
-                bocadito("Chupetines", "Unidad", "DULCES", 1.00),
-                bocadito("Chocotejas", "Unidad", "DULCES", 3.00),
-                bocadito("Toffee", "Bolsa 50 g", "DULCES", 1.50),
+                bocadito("Chocolate oscuro", "Barra 50 g", 3.50),
+                bocadito("Caramelos surtidos", "Frasco 30 g", 2.00),
+                bocadito("Chupetines", "Unidad", 1.00),
+                bocadito("Chocotejas", "Unidad", 3.00),
+                bocadito("Toffee", "Bolsa 50 g", 1.50),
 
-                bocadito("Inca Kola personal", "Botella 500 ml fría", "GASEOSAS", 4.00),
-                bocadito("Coca-Cola personal", "Botella 500 ml fría", "GASEOSAS", 4.00),
-                bocadito("Sprite personal", "Botella 500 ml fría", "GASEOSAS", 4.00),
-                bocadito("Kola Real personal", "Botella 500 ml fría", "GASEOSAS", 3.50),
-                bocadito("Guaraná personal", "Botella 500 ml fría", "GASEOSAS", 3.50),
+                bocadito("Inca Kola personal", "Botella 500 ml fría", 4.00),
+                bocadito("Coca-Cola personal", "Botella 500 ml fría", 4.00),
+                bocadito("Sprite personal", "Botella 500 ml fría", 4.00),
+                bocadito("Kola Real personal", "Botella 500 ml fría", 3.50),
+                bocadito("Guaraná personal", "Botella 500 ml fría", 3.50),
 
-                bocadito("Agua mineral", "Botella 625 ml fría", "BEBIDAS", 2.50),
-                bocadito("Jugo de naranja", "Vaso 350 ml", "BEBIDAS", 5.00),
-                bocadito("Gatorade", "Botella 500 ml fría", "BEBIDAS", 7.00),
-                bocadito("Café instantáneo", "Taza con azúcar a elección", "BEBIDAS", 3.00),
-                bocadito("Agua de cebada", "Vaso 350 ml", "BEBIDAS", 2.00)
+                bocadito("Agua mineral", "Botella 625 ml fría", 2.50),
+                bocadito("Jugo de naranja", "Vaso 350 ml", 5.00),
+                bocadito("Gatorade", "Botella 500 ml fría", 7.00),
+                bocadito("Café instantáneo", "Taza con azúcar a elección", 3.00),
+                bocadito("Agua de cebada", "Vaso 350 ml", 2.00)
         );
     }
 }

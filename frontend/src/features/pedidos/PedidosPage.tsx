@@ -1,10 +1,10 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { formatSoles, formatFechaHora, capitalizar } from '@/lib/format'
+import { formatSoles, formatFechaHora, normalizarTexto } from '@/lib/format'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
 import { RowAction, FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
 import { pedidoService, type Pedido, type PedidoStats, LABEL_ESTADO, type ItemPedido } from '@/services/pedidoService'
-import { menuService, type MenuItem, LABEL_CATEGORIA, CATEGORIAS } from '@/services/menuService'
+import { menuService, type MenuItem } from '@/services/menuService'
 import { reservaService, type Reserva } from '@/services/reservaService'
 
 type Filtro = 'TODOS' | 'PENDIENTE' | 'ENTREGADO' | 'CANCELADO'
@@ -50,9 +50,9 @@ export function PedidosPage({ onMensaje }: Props) {
     const [reservaSel,   setReservaSel]   = useState<string>('')
     const [cantidades,   setCantidades]   = useState<Record<number, number>>({})
     const [notas,        setNotas]        = useState('')
-    const [guardando,    setGuardando]    = useState(false)
-    const [errorForm,    setErrorForm]    = useState<string | null>(null)
-    const [catSel,       setCatSel]       = useState<string>('TODAS')
+    const [guardando,        setGuardando]        = useState(false)
+    const [errorForm,        setErrorForm]        = useState<string | null>(null)
+    const [busquedaProducto, setBusquedaProducto] = useState('')
 
     const secuencia = useRef(0)
     const idempotencyKeyRef = useRef<string>(nuevaClavePedido())
@@ -118,7 +118,7 @@ export function PedidosPage({ onMensaje }: Props) {
         setCantidades({})
         setNotas('')
         setErrorForm(null)
-        setCatSel('TODAS')
+        setBusquedaProducto('')
         try {
             const [todas, productos] = await Promise.all([
                 reservaService.listarActivas(),
@@ -205,9 +205,13 @@ export function PedidosPage({ onMensaje }: Props) {
     }
 
     const menuFiltrado = useMemo(() => {
-        if (catSel === 'TODAS') return menu
-        return menu.filter(m => m.categoria === catSel)
-    }, [menu, catSel])
+        const q = normalizarTexto(busquedaProducto).trim()
+        if (!q) return menu
+        return menu.filter(m =>
+            normalizarTexto(m.nombre).includes(q) ||
+            normalizarTexto(m.descripcion).includes(q)
+        )
+    }, [menu, busquedaProducto])
 
     if (cargando && pedidos.length === 0) return (
         <div className="flex items-center justify-center h-64 text-gray-400 text-[13px] gap-2">
@@ -430,18 +434,14 @@ export function PedidosPage({ onMensaje }: Props) {
 
                     <div>
                         <div className="t-label mb-1">Productos *</div>
-                        <div className="t-seg flex-wrap mb-3">
-                            {(['TODAS', ...CATEGORIAS] as string[]).map(c => (
-                                <button
-                                    key={c}
-                                    type="button"
-                                    onClick={() => setCatSel(c)}
-                                    className={`t-seg-btn ${catSel === c ? 't-seg-btn--active' : ''}`}
-                                >
-                                    {c === 'TODAS' ? 'Todo' : capitalizar(LABEL_CATEGORIA[c] ?? c)}
-                                </button>
-                            ))}
-                        </div>
+                        <input
+                            type="text"
+                            value={busquedaProducto}
+                            onChange={e => setBusquedaProducto(e.target.value)}
+                            placeholder="Buscar producto..."
+                            aria-label="Buscar producto"
+                            className="t-input mb-2.5"
+                        />
                         <div className="max-h-48 overflow-y-auto rounded-2xl border border-gray-200/60 divide-y divide-gray-100/80">
                             {menuFiltrado.length === 0 ? (
                                 <div className="p-4 text-[12px] text-gray-400 text-center">

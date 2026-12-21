@@ -5,7 +5,6 @@ export interface MenuItem {
     id:          number
     nombre:      string
     descripcion: string | null
-    categoria:   string
     precio:      number
     disponible:  boolean
 }
@@ -13,21 +12,8 @@ export interface MenuItem {
 export interface MenuItemForm {
     nombre:      string
     descripcion: string | null
-    categoria:   string
     precio:      number
-    disponible: boolean
-}
-
-export const CATEGORIAS = [
-    'SNACKS', 'GALLETAS', 'DULCES', 'GASEOSAS', 'BEBIDAS',
-] as const
-
-export const LABEL_CATEGORIA: Record<string, string> = {
-    SNACKS:   'Bocaditos',
-    GALLETAS: 'Galletas',
-    DULCES:   'Dulces',
-    GASEOSAS: 'Gaseosas',
-    BEBIDAS:  'Bebidas',
+    disponible:  boolean
 }
 
 // ── Servicio ─────────────────────────────────────────────────

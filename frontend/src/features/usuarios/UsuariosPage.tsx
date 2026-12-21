@@ -9,7 +9,7 @@ import {
     UsuarioUpdate,
     LABEL_ROL,
 } from '@/services/usuarioService'
-import { capitalizar } from '@/lib/format'
+import { capitalizar, normalizarTexto } from '@/lib/format'
 
 interface Props {
     onMensaje: (texto: string) => void
@@ -58,12 +58,13 @@ export function UsuariosPage({ onMensaje }: Props) {
     useEffect(() => { void cargar() }, [cargar])
 
     const filtrados = useMemo(() => {
-        const q = busqueda.toLowerCase().trim()
+        const q = normalizarTexto(busqueda).trim()
         if (!q) return usuarios
         return usuarios.filter(u =>
-            u.nombre.toLowerCase().includes(q) ||
-            u.username.toLowerCase().includes(q) ||
-            u.rol.toLowerCase().includes(q)
+            normalizarTexto(u.nombre).includes(q) ||
+            normalizarTexto(u.username).includes(q) ||
+            normalizarTexto(u.rol).includes(q) ||
+            normalizarTexto(LABEL_ROL[u.rol]).includes(q)
         )
     }, [usuarios, busqueda])
 
