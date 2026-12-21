@@ -122,22 +122,6 @@ class PagoFlujoTest {
     }
 
     @Test
-    @DisplayName("P2-09: Reembolsar un pago cambia su estado a REEMBOLSADO")
-    @WithMockUser(username = "admin_reembolso@hotel.com", roles = "ADMIN")
-    void reembolsarPago() {
-        Reserva reserva = crearReservaDemo();
-        PagoResponseDTO pago = pagoService.registrarPago(reserva.getId(),
-                new PagoRequestDTO(BigDecimal.valueOf(50.00), "TRANSFERENCIA", "TRF-123"));
-
-        PagoResponseDTO reembolsado = pagoService.reembolsarPago(pago.id());
-        assertEquals("REEMBOLSADO", reembolsado.estadoPago());
-
-        CuentaReservaDTO cuenta = pagoService.obtenerEstadoCuenta(reserva.getId());
-        // El pago reembolsado ya no cuenta como PAGADO para el saldo
-        assertEquals(0, cuenta.totalPagado().compareTo(BigDecimal.ZERO));
-    }
-
-    @Test
     @DisplayName("P2-09: No permite registrar pagos en reservas canceladas")
     @WithMockUser(roles = "RECEPCIONISTA")
     void noPermitePagosEnReservaCancelada() {

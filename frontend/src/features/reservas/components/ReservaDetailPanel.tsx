@@ -4,7 +4,6 @@ import { formatFecha, formatSoles, capitalizar } from '@/lib/format'
 import { ESTADO_CFG } from '@/lib/estadoReserva'
 import { Reserva } from '@/services/reservaService'
 import { pagoService, type CuentaReserva } from '@/services/pagoService'
-import { useAuthStore } from '@/store/useAuthStore'
 import { ConfirmModal, ErrorBanner } from '@/components/ui'
 import { PanelPagosReserva } from './PanelPagosReserva'
 
@@ -62,9 +61,6 @@ interface Props {
 export function ReservaDetailPanel({
     reserva, procesando, hoy, onClose, onCheckIn, onCheckOut, onCancelar, onMensaje
 }: Props) {
-    const rol = useAuthStore(s => s.rol)
-    const esAdmin = rol === 'ADMIN'
-
     const [confirmandoCancelacion, setConfirmandoCancelacion] = useState(false)
     const [confirmandoCheckoutDeuda, setConfirmandoCheckoutDeuda] = useState(false)
     const [errorAccion, setErrorAccion] = useState<string | null>(null)
@@ -330,7 +326,6 @@ export function ReservaDetailPanel({
                     <PanelPagosReserva
                         reservaId={reserva.id}
                         estadoReserva={reserva.estado}
-                        esAdmin={esAdmin}
                         cuenta={cuenta}
                         cargandoCuenta={cargandoCuenta}
                         errorCuenta={errorCuenta}

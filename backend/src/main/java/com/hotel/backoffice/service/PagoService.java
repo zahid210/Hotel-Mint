@@ -97,24 +97,6 @@ public class PagoService {
         return PagoResponseDTO.from(guardado);
     }
 
-    // ── Reembolsar un pago ───────────────────────────────────
-    public PagoResponseDTO reembolsarPago(UUID pagoId) {
-        Pago pago = pagoRepo.findById(pagoId)
-                .orElseThrow(() -> new ResourceNotFoundException("Pago no encontrado: " + pagoId));
-
-        if (pago.getEstadoPago() == EstadoPago.REEMBOLSADO) {
-            throw new IllegalStateException("El pago ya fue reembolsado.");
-        }
-
-        pago.setEstadoPago(EstadoPago.REEMBOLSADO);
-        Pago guardado = pagoRepo.save(pago);
-
-        auditoriaService.registrar("REEMBOLSO_PAGO", "Pago", guardado.getId(),
-                "Pago de S/ " + guardado.getMonto() + " marcado como REEMBOLSADO");
-
-        return PagoResponseDTO.from(guardado);
-    }
-
     // ── Listar pagos de una reserva ──────────────────────────
     @Transactional(readOnly = true)
     public List<PagoResponseDTO> listarPorReserva(UUID reservaId) {

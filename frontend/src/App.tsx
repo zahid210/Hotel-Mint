@@ -63,13 +63,13 @@ const TITULOS: Record<Pagina, string> = {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard',    icon: '▦', label: 'Dashboard',    roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'reservas',     icon: '☰', label: 'Reservas',     roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'limpieza',     icon: '✧', label: 'Limpieza',     roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
-  { id: 'pedidos',      icon: '≡', label: 'Pedidos',      roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'dashboard',    icon: '▦', label: 'Dashboard',    roles: ['RECEPCIONISTA'] },
+  { id: 'reservas',     icon: '☰', label: 'Reservas',     roles: ['RECEPCIONISTA'] },
+  { id: 'limpieza',     icon: '✧', label: 'Limpieza',     roles: ['RECEPCIONISTA', 'LIMPIEZA'] },
+  { id: 'pedidos',      icon: '≡', label: 'Pedidos',      roles: ['RECEPCIONISTA'] },
+  { id: 'reportes',     icon: '◎', label: 'Reportes',     roles: ['ADMIN'] },
   { id: 'habitaciones', icon: '⊞', label: 'Habitaciones', roles: ['ADMIN'] },
   { id: 'menu',         icon: '✦', label: 'Tienda',       roles: ['ADMIN'] },
-  { id: 'reportes',     icon: '◎', label: 'Reportes',     roles: ['ADMIN'] },
   { id: 'usuarios',     icon: '▼', label: 'Usuarios',     roles: ['ADMIN'] },
   { id: 'auditorias',   icon: '◈', label: 'Auditoría',    roles: ['ADMIN'] },
 ]
@@ -171,7 +171,8 @@ export default function App() {
     setSidebarAbierto(false)
   }
 
-  const esLimpieza = rol === 'LIMPIEZA'
+  const esAdmin = rol === 'ADMIN'
+  const esRecepcionista = rol === 'RECEPCIONISTA'
   const montada = (id: Pagina) => paginaEfectiva === id || visitadas.has(id)
 
   return (
@@ -245,7 +246,7 @@ export default function App() {
                     )
                   })}
 
-              {!esLimpieza && (
+              {esRecepcionista && (
                   <button
                       type="button"
                       onClick={() => { abrirModal(); setSidebarAbierto(false) }}
@@ -307,7 +308,7 @@ export default function App() {
             </header>
 
             <div className="flex-1 overflow-hidden p-4 lg:p-6">
-              {!esLimpieza && montada('dashboard') && (
+              {esRecepcionista && montada('dashboard') && (
                   <div className={paginaEfectiva === 'dashboard' ? 'h-full' : 'hidden'}>
                     <DashboardPage
                         onNuevaReserva={abrirModal}
@@ -317,7 +318,7 @@ export default function App() {
                     />
                   </div>
               )}
-              {montada('limpieza') && (
+              {!esAdmin && montada('limpieza') && (
                   <div className={paginaEfectiva === 'limpieza' ? 'h-full' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando limpieza..." />}>
                       <LimpiezaPage
@@ -328,7 +329,7 @@ export default function App() {
                     </Suspense>
                   </div>
               )}
-              {!esLimpieza && montada('reservas') && (
+              {esRecepcionista && montada('reservas') && (
                   <div className={paginaEfectiva === 'reservas' ? 'h-full' : 'hidden'}>
                     <ReservasPage
                         onNuevaReserva={abrirModal}
@@ -338,7 +339,7 @@ export default function App() {
                     />
                   </div>
               )}
-              {!esLimpieza && montada('pedidos') && (
+              {esRecepcionista && montada('pedidos') && (
                   <div className={paginaEfectiva === 'pedidos' ? 'h-full' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando pedidos..." />}>
                       <PedidosPage
@@ -348,7 +349,14 @@ export default function App() {
                     </Suspense>
                   </div>
               )}
-              {rol === 'ADMIN' && montada('habitaciones') && (
+              {esAdmin && montada('reportes') && (
+                  <div className={paginaEfectiva === 'reportes' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando reportes..." />}>
+                      <ReportesPage activa={paginaEfectiva === 'reportes'} />
+                    </Suspense>
+                  </div>
+              )}
+              {esAdmin && montada('habitaciones') && (
                   <div className={paginaEfectiva === 'habitaciones' ? 'h-full' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
                       <HabitacionesPage
@@ -359,7 +367,7 @@ export default function App() {
                     </Suspense>
                   </div>
               )}
-              {rol === 'ADMIN' && montada('menu') && (
+              {esAdmin && montada('menu') && (
                   <div className={paginaEfectiva === 'menu' ? 'h-full' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando tienda..." />}>
                       <MenuPage
@@ -369,14 +377,7 @@ export default function App() {
                     </Suspense>
                   </div>
               )}
-              {rol === 'ADMIN' && montada('reportes') && (
-                  <div className={paginaEfectiva === 'reportes' ? 'h-full' : 'hidden'}>
-                    <Suspense fallback={<Fallback texto="Cargando reportes..." />}>
-                      <ReportesPage activa={paginaEfectiva === 'reportes'} />
-                    </Suspense>
-                  </div>
-              )}
-              {rol === 'ADMIN' && montada('usuarios') && (
+              {esAdmin && montada('usuarios') && (
                   <div className={paginaEfectiva === 'usuarios' ? 'h-full' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando usuarios..." />}>
                       <UsuariosPage
@@ -386,7 +387,7 @@ export default function App() {
                     </Suspense>
                   </div>
               )}
-              {rol === 'ADMIN' && montada('auditorias') && (
+              {esAdmin && montada('auditorias') && (
                   <div className={paginaEfectiva === 'auditorias' ? 'h-full' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando auditoría..." />}>
                       <AuditoriasPage activa={paginaEfectiva === 'auditorias'} />
@@ -396,20 +397,22 @@ export default function App() {
             </div>
           </main>
 
-          {/* ── Modal único Nueva Reserva ─────────────────────── */}
-          <Modal
-              abierto={modalAbierto}
-              titulo="Nueva reserva"
-              onCerrar={() => setModalAbierto(false)}
-          >
-            <NuevaReservaForm
-                onSuccess={() => {
-                  setModalAbierto(false)
-                  setVersionReservas(v => v + 1)
-                  mostrarMensaje('Reserva confirmada correctamente')
-                }}
-            />
-          </Modal>
+          {/* ── Modal único Nueva Reserva (Recepción) ─────────── */}
+          {esRecepcionista && (
+              <Modal
+                  abierto={modalAbierto}
+                  titulo="Nueva reserva"
+                  onCerrar={() => setModalAbierto(false)}
+              >
+                <NuevaReservaForm
+                    onSuccess={() => {
+                      setModalAbierto(false)
+                      setVersionReservas(v => v + 1)
+                      mostrarMensaje('Reserva confirmada correctamente')
+                    }}
+                />
+              </Modal>
+          )}
 
           {/* ── Toast accesible ───────────────────────────────── */}
           {mensaje && (

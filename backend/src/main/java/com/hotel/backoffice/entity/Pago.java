@@ -46,5 +46,5 @@ public class Pago {
     }
 
     public enum MetodoPago { EFECTIVO, TARJETA, TRANSFERENCIA }
-    public enum EstadoPago  { PENDIENTE, PAGADO, REEMBOLSADO }
+    public enum EstadoPago  { PENDIENTE, PAGADO }
 }

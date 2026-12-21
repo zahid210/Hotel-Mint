@@ -5,7 +5,7 @@ export interface Pago {
     reservaId:     string
     monto:         number
     metodoPago:    'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
-    estadoPago:    'PENDIENTE' | 'PAGADO' | 'REEMBOLSADO'
+    estadoPago:    'PENDIENTE' | 'PAGADO'
     referencia:    string | null
     fechaPago:     string
     registradoPor: string
@@ -43,7 +43,4 @@ export const pagoService = {
 
     obtenerCuenta: (reservaId: string) =>
         api.get<CuentaReserva>(`/reservas/${reservaId}/cuenta`).then(r => r.data),
-
-    reembolsarPago: (pagoId: string) =>
-        api.patch<Pago>(`/pagos/${pagoId}/reembolsar`).then(r => r.data),
 }

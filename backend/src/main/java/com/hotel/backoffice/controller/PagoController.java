@@ -48,10 +48,4 @@ public class PagoController {
     public ResponseEntity<CuentaReservaDTO> obtenerEstadoCuenta(@PathVariable UUID id) {
         return ResponseEntity.ok(pagoService.obtenerEstadoCuenta(id));
     }
-
-    @PatchMapping("/pagos/{id}/reembolsar")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<PagoResponseDTO> reembolsarPago(@PathVariable UUID id) {
-        return ResponseEntity.ok(pagoService.reembolsarPago(id));
-    }
 }
