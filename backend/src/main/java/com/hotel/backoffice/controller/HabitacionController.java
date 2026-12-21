@@ -1,9 +1,12 @@
 package com.hotel.backoffice.controller;
 
+import com.hotel.backoffice.dto.request.HabitacionRequestDTO;
 import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
 import com.hotel.backoffice.service.HabitacionService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -37,5 +40,28 @@ public class HabitacionController {
             @PathVariable Integer id,
             @RequestParam String estado) {
         return ResponseEntity.ok(service.cambiarEstado(id, estado));
+    }
+
+    // ── Gestión de inventario: solo ADMIN ────────────────────
+    @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public HabitacionResponseDTO crear(@Valid @RequestBody HabitacionRequestDTO dto) {
+        return service.crear(dto);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public HabitacionResponseDTO actualizar(
+            @PathVariable Integer id,
+            @Valid @RequestBody HabitacionRequestDTO dto) {
+        return service.actualizar(id, dto);
+    }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void eliminar(@PathVariable Integer id) {
+        service.eliminar(id);
     }
 }

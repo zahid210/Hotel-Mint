@@ -33,6 +33,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
     @EntityGraph(attributePaths = {"habitacion", "huesped"})
     Optional<Reserva> findByIdAndEstado(UUID id, EstadoReserva estado);
 
+    boolean existsByHabitacionId(Integer habitacionId);
     boolean existsByHabitacionIdAndEstado(Integer habitacionId, EstadoReserva estado);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

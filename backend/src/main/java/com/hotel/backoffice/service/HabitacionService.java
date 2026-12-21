@@ -1,9 +1,11 @@
 package com.hotel.backoffice.service;
 
+import com.hotel.backoffice.dto.request.HabitacionRequestDTO;
 import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
+import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
@@ -197,5 +199,91 @@ public class HabitacionService {
         auditoriaService.registrar("CAMBIO_ESTADO", "Habitacion", h.getId(),
                 "Habitación " + h.getNumero() + " cambió de estado " + actual + " a " + destino);
         return HabitacionResponseDTO.from(h);
+    }
+
+    @Transactional
+    public HabitacionResponseDTO crear(HabitacionRequestDTO dto) {
+        String numero = dto.numero().trim().toUpperCase(Locale.ROOT);
+        if (repo.findByNumeroIgnoreCase(numero).isPresent()) {
+            throw new IllegalArgumentException(
+                    "Ya existe una habitación con el número '" + numero + "'."
+            );
+        }
+
+        TipoHabitacion tipo = parseTipo(dto.tipo());
+        String descripcion = dto.descripcion() != null && !dto.descripcion().isBlank()
+                ? dto.descripcion().trim() : null;
+
+        Habitacion nueva = repo.save(Habitacion.builder()
+                .numero(numero)
+                .piso(dto.piso())
+                .tipo(tipo)
+                .capacidad(dto.capacidad())
+                .precioNoche(dto.precioNoche())
+                .estado(EstadoHabitacion.LIBRE)
+                .descripcion(descripcion)
+                .build());
+
+        auditoriaService.registrar("CREAR_HABITACION", "Habitacion", nueva.getId(),
+                "Habitación " + nueva.getNumero() + " creada (" + nueva.getTipo()
+                        + ", piso " + nueva.getPiso() + ", S/ " + nueva.getPrecioNoche() + ")");
+        return HabitacionResponseDTO.from(nueva);
+    }
+
+    @Transactional
+    public HabitacionResponseDTO actualizar(Integer id, HabitacionRequestDTO dto) {
+        Habitacion h = repo.findWithLockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada: " + id));
+
+        String numero = dto.numero().trim().toUpperCase(Locale.ROOT);
+        if (!numero.equalsIgnoreCase(h.getNumero()) && repo.findByNumeroIgnoreCase(numero).isPresent()) {
+            throw new IllegalArgumentException(
+                    "Ya existe una habitación con el número '" + numero + "'."
+            );
+        }
+
+        TipoHabitacion tipo = parseTipo(dto.tipo());
+        String descripcion = dto.descripcion() != null && !dto.descripcion().isBlank()
+                ? dto.descripcion().trim() : null;
+
+        h.setNumero(numero);
+        h.setPiso(dto.piso());
+        h.setTipo(tipo);
+        h.setCapacidad(dto.capacidad());
+        h.setPrecioNoche(dto.precioNoche());
+        h.setDescripcion(descripcion);
+
+        Habitacion guardada = repo.save(h);
+        auditoriaService.registrar("ACTUALIZAR_HABITACION", "Habitacion", guardada.getId(),
+                "Habitación " + guardada.getNumero() + " actualizada (" + guardada.getTipo()
+                        + ", cap. " + guardada.getCapacidad() + ", S/ " + guardada.getPrecioNoche() + ")");
+        return HabitacionResponseDTO.from(guardada);
+    }
+
+    @Transactional
+    public void eliminar(Integer id) {
+        Habitacion h = repo.findWithLockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada: " + id));
+
+        if (h.getEstado() == EstadoHabitacion.OCUPADA || reservaRepo.existsByHabitacionId(id)) {
+            throw new IllegalStateException(
+                    "No se puede eliminar la habitación " + h.getNumero()
+                            + " porque tiene reservas asociadas. Puedes cambiarla a mantenimiento."
+            );
+        }
+
+        repo.delete(h);
+        auditoriaService.registrar("ELIMINAR_HABITACION", "Habitacion", id,
+                "Habitación " + h.getNumero() + " eliminada del inventario");
+    }
+
+    private static TipoHabitacion parseTipo(String valor) {
+        try {
+            return TipoHabitacion.valueOf(valor.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    "Tipo de habitación inválido: debe ser SIMPLE, DOBLE, SUITE o FAMILIAR."
+            );
+        }
     }
 }

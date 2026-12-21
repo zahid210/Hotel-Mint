@@ -14,6 +14,7 @@ import java.util.Optional;
 public interface HabitacionRepository extends JpaRepository<Habitacion, Integer> {
     List<Habitacion> findByEstadoOrderByNumeroAsc(EstadoHabitacion estado);
     List<Habitacion> findAllByOrderByNumeroAsc();
+    Optional<Habitacion> findByNumeroIgnoreCase(String numero);
 
     // Lock pesimista: serializa la creación de reservas sobre la misma
     // habitación para evitar dos reservas solapadas bajo concurrencia.

@@ -20,6 +20,9 @@ const PedidosPage = lazy(() =>
 const MenuPage = lazy(() =>
     import('@/features/menu/MenuPage').then(m => ({ default: m.MenuPage }))
 )
+const HabitacionesPage = lazy(() =>
+    import('@/features/habitaciones/HabitacionesPage').then(m => ({ default: m.HabitacionesPage }))
+)
 const UsuariosPage = lazy(() =>
     import('@/features/usuarios/UsuariosPage').then(m => ({ default: m.UsuariosPage }))
 )
@@ -32,6 +35,7 @@ type Pagina =
     | 'reservas'
     | 'limpieza'
     | 'pedidos'
+    | 'habitaciones'
     | 'menu'
     | 'reportes'
     | 'usuarios'
@@ -47,25 +51,27 @@ interface NavItem {
 }
 
 const TITULOS: Record<Pagina, string> = {
-    dashboard:  'Estado de habitaciones',
-    reservas:   'Reservas',
-    limpieza:   'Control de limpieza',
-    pedidos:    'Pedidos y consumo',
-    menu:       'Tienda del hotel',
-    reportes:   'Reportes',
-    usuarios:   'Usuarios',
-    auditorias: 'Auditoría',
+    dashboard:    'Estado de habitaciones',
+    reservas:     'Reservas',
+    limpieza:     'Control de limpieza',
+    pedidos:      'Pedidos y consumo',
+    habitaciones: 'Habitaciones',
+    menu:         'Tienda del hotel',
+    reportes:     'Reportes',
+    usuarios:     'Usuarios',
+    auditorias:   'Auditoría',
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { id: 'dashboard',  icon: '▦', label: 'Dashboard', roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'reservas',   icon: '☰', label: 'Reservas',  roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'limpieza',   icon: '✧', label: 'Limpieza',  roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
-  { id: 'pedidos',    icon: '≡', label: 'Pedidos',   roles: ['ADMIN', 'RECEPCIONISTA'] },
-  { id: 'menu',       icon: '✦', label: 'Tienda',    roles: ['ADMIN'] },
-  { id: 'reportes',   icon: '◎', label: 'Reportes',  roles: ['ADMIN'] },
-  { id: 'usuarios',   icon: '▼', label: 'Usuarios',  roles: ['ADMIN'] },
-  { id: 'auditorias', icon: '◈', label: 'Auditoría', roles: ['ADMIN'] },
+  { id: 'dashboard',    icon: '▦', label: 'Dashboard',    roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'reservas',     icon: '☰', label: 'Reservas',     roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'limpieza',     icon: '✧', label: 'Limpieza',     roles: ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] },
+  { id: 'pedidos',      icon: '≡', label: 'Pedidos',      roles: ['ADMIN', 'RECEPCIONISTA'] },
+  { id: 'habitaciones', icon: '⊞', label: 'Habitaciones', roles: ['ADMIN'] },
+  { id: 'menu',         icon: '✦', label: 'Tienda',       roles: ['ADMIN'] },
+  { id: 'reportes',     icon: '◎', label: 'Reportes',     roles: ['ADMIN'] },
+  { id: 'usuarios',     icon: '▼', label: 'Usuarios',     roles: ['ADMIN'] },
+  { id: 'auditorias',   icon: '◈', label: 'Auditoría',    roles: ['ADMIN'] },
 ]
 
 const PAGINAS_VALIDAS = new Set<Pagina>(NAV_ITEMS.map(i => i.id))
@@ -338,6 +344,17 @@ export default function App() {
                       <PedidosPage
                           onMensaje={mostrarMensaje}
                           activa={paginaEfectiva === 'pedidos'}
+                      />
+                    </Suspense>
+                  </div>
+              )}
+              {rol === 'ADMIN' && montada('habitaciones') && (
+                  <div className={paginaEfectiva === 'habitaciones' ? 'h-full' : 'hidden'}>
+                    <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
+                      <HabitacionesPage
+                          onMensaje={mostrarMensaje}
+                          onCambio={() => setVersionReservas(v => v + 1)}
+                          activa={paginaEfectiva === 'habitaciones'}
                       />
                     </Suspense>
                   </div>
