@@ -1,6 +1,14 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
+import {
+    DOC_CONFIG,
+    sanitizarNombre,
+    validarNombre,
+    sanitizarDocumento,
+    validarDocumento,
+    type TipoDocumento,
+} from '@/lib/validacionHuesped'
 import { getServerTime } from '@/services/api'
 import { reservaService, NuevaReservaForm as FormData } from '@/services/reservaService'
 import { habitacionService, Habitacion } from '@/services/habitacionService'
@@ -9,6 +17,13 @@ import { habitacionService, Habitacion } from '@/services/habitacionService'
 const HORAS = Array.from({ length: 24 }, (_, i) =>
     `${String(i).padStart(2, '0')}:00`
 )
+
+function sumarDiasIso(iso: string, dias: number): string {
+    const partes = iso.split('-').map(Number)
+    if (partes.length !== 3 || partes.some(Number.isNaN)) return iso
+    const fecha = new Date(Date.UTC(partes[0], partes[1] - 1, partes[2] + dias))
+    return fecha.toISOString().split('T')[0]
+}
 
 const nuevaClaveIdempotencia = () =>
     typeof crypto !== 'undefined' && crypto.randomUUID
@@ -31,7 +46,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     const idempotencyKeyRef = useRef<string>(nuevaClaveIdempotencia())
 
     const {
-        register, handleSubmit, watch, setValue,
+        register, handleSubmit, watch, setValue, getValues, trigger,
         formState: { errors },
     } = useForm<FormData>({
         defaultValues: {
@@ -42,9 +57,11 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         },
     })
 
-    const habitacionIdSel = watch('habitacionId')
-    const fechaEntradaSel = watch('fechaEntrada')
-    const numHuespedesSel = watch('numHuespedes')
+    const habitacionIdSel  = watch('habitacionId')
+    const tipoDocumentoSel = (watch('tipoDocumento') || 'DNI') as TipoDocumento
+    const fechaEntradaSel  = watch('fechaEntrada')
+    const numHuespedesSel  = watch('numHuespedes')
+    const docCfg           = DOC_CONFIG[tipoDocumentoSel] ?? DOC_CONFIG.DNI
 
     // Si el usuario edita cualquier campo del formulario, rota la clave de idempotencia.
     useEffect(() => {
@@ -77,12 +94,29 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     )
 
     const maxHuespedes = Math.min(Math.max(habSeleccionada?.capacidad ?? 10, 1), 10)
+    const minFechaEntrada = habSeleccionada?.estado === 'LIMPIEZA'
+        ? sumarDiasIso(hoy, 1)
+        : hoy
+    const minFechaSalida = fechaEntradaSel
+        ? sumarDiasIso(fechaEntradaSel, 1)
+        : sumarDiasIso(minFechaEntrada, 1)
 
     useEffect(() => {
         if (Number(numHuespedesSel) > maxHuespedes) {
             setValue('numHuespedes', maxHuespedes)
         }
     }, [maxHuespedes, numHuespedesSel, setValue])
+
+    useEffect(() => {
+        const actual = getValues('nroDocumento') ?? ''
+        const limpio = sanitizarDocumento(tipoDocumentoSel, actual)
+        if (limpio !== actual) {
+            setValue('nroDocumento', limpio)
+        }
+        if (errors.nroDocumento) {
+            void trigger('nroDocumento')
+        }
+    }, [tipoDocumentoSel, getValues, setValue, trigger, errors.nroDocumento])
 
     const { libres, enLimpieza, ocupadas } = useMemo(() => {
         const libresList: Habitacion[] = []
@@ -97,8 +131,16 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     }, [disponibles])
 
     const onSubmit = async (data: FormData) => {
-        if (data.fechaEntrada && data.fechaEntrada < hoy) {
-            setErrorGlobal('La fecha de entrada no puede ser anterior a hoy.')
+        const nombreLimpio = data.nombreHuesped.trim().replace(/\s+/g, ' ')
+        const apellidoLimpio = data.apellidoHuesped.trim().replace(/\s+/g, ' ')
+        const docLimpio = sanitizarDocumento(tipoDocumentoSel, data.nroDocumento)
+
+        if (data.fechaEntrada && data.fechaEntrada < minFechaEntrada) {
+            setErrorGlobal(
+                habSeleccionada?.estado === 'LIMPIEZA'
+                    ? 'La habitación está en limpieza: la entrada debe ser a partir de mañana.'
+                    : 'La fecha de entrada no puede ser anterior a hoy.'
+            )
             return
         }
         if (data.fechaEntrada && data.fechaSalida && data.fechaSalida <= data.fechaEntrada) {
@@ -115,6 +157,10 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         try {
             await reservaService.crear({
                 ...data,
+                nombreHuesped: nombreLimpio,
+                apellidoHuesped: apellidoLimpio,
+                nroDocumento: docLimpio,
+                notas: data.notas?.trim() ?? '',
                 habitacionId: Number(data.habitacionId),
                 numHuespedes: Number(data.numHuespedes),
                 horaEntradaAcordada: data.horaEntradaAcordada || '15:00',
@@ -205,7 +251,16 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <input
                         id="nombreHuesped"
                         maxLength={100}
-                        {...register('nombreHuesped', { required: 'Obligatorio' })}
+                        autoComplete="off"
+                        {...register('nombreHuesped', {
+                            validate: v => validarNombre(v ?? '', 'nombre') ?? true,
+                            onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                                const limpio = sanitizarNombre(e.target.value)
+                                if (limpio !== e.target.value) {
+                                    setValue('nombreHuesped', limpio, { shouldValidate: !!errors.nombreHuesped })
+                                }
+                            },
+                        })}
                         className={campo} placeholder="María"
                     />
                     {errors.nombreHuesped && (
@@ -217,7 +272,16 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <input
                         id="apellidoHuesped"
                         maxLength={100}
-                        {...register('apellidoHuesped', { required: 'Obligatorio' })}
+                        autoComplete="off"
+                        {...register('apellidoHuesped', {
+                            validate: v => validarNombre(v ?? '', 'apellido') ?? true,
+                            onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                                const limpio = sanitizarNombre(e.target.value)
+                                if (limpio !== e.target.value) {
+                                    setValue('apellidoHuesped', limpio, { shouldValidate: !!errors.apellidoHuesped })
+                                }
+                            },
+                        })}
                         className={campo} placeholder="García"
                     />
                     {errors.apellidoHuesped && (
@@ -231,20 +295,34 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <label htmlFor="tipoDocumento" className={lbl}>Tipo doc.</label>
                     <select id="tipoDocumento" {...register('tipoDocumento')} className={campo}>
                         <option value="DNI">DNI</option>
-                        <option value="PASAPORTE">Pasaporte</option>
                         <option value="CE">CE</option>
+                        <option value="PASAPORTE">Pasaporte</option>
                     </select>
                     {errors.tipoDocumento && (
                         <p className={err}>{errors.tipoDocumento.message}</p>
                     )}
                 </div>
                 <div>
-                    <label htmlFor="nroDocumento" className={lbl}>N° Documento *</label>
+                    <label htmlFor="nroDocumento" className={lbl}>
+                        N° Documento *
+                    </label>
                     <input
                         id="nroDocumento"
-                        maxLength={30}
-                        {...register('nroDocumento', { required: 'Obligatorio' })}
-                        className={campo} placeholder="12345678"
+                        type="text"
+                        inputMode={docCfg.inputMode}
+                        maxLength={docCfg.maxLength}
+                        autoComplete="off"
+                        {...register('nroDocumento', {
+                            validate: v => validarDocumento(tipoDocumentoSel, v ?? '') ?? true,
+                            onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                                const limpio = sanitizarDocumento(tipoDocumentoSel, e.target.value)
+                                if (limpio !== e.target.value) {
+                                    setValue('nroDocumento', limpio, { shouldValidate: !!errors.nroDocumento })
+                                }
+                            },
+                        })}
+                        className={`${campo} font-mono`}
+                        placeholder={docCfg.placeholder}
                     />
                     {errors.nroDocumento && (
                         <p className={err}>{errors.nroDocumento.message}</p>
@@ -258,8 +336,19 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <input
                         id="fechaEntrada"
                         type="date"
-                        min={hoy}
-                        {...register('fechaEntrada', { required: 'Obligatorio' })}
+                        min={minFechaEntrada}
+                        {...register('fechaEntrada', {
+                            required: 'Obligatorio',
+                            validate: v => {
+                                if (!v) return 'Obligatorio'
+                                if (v < minFechaEntrada) {
+                                    return habSeleccionada?.estado === 'LIMPIEZA'
+                                        ? 'En limpieza: entrada desde mañana'
+                                        : 'No puede ser anterior a hoy'
+                                }
+                                return true
+                            },
+                        })}
                         className={campo}
                     />
                     {errors.fechaEntrada && (
@@ -284,8 +373,17 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     <input
                         id="fechaSalida"
                         type="date"
-                        min={fechaEntradaSel || hoy}
-                        {...register('fechaSalida', { required: 'Obligatorio' })}
+                        min={minFechaSalida}
+                        {...register('fechaSalida', {
+                            required: 'Obligatorio',
+                            validate: v => {
+                                if (!v) return 'Obligatorio'
+                                if (fechaEntradaSel && v <= fechaEntradaSel) {
+                                    return 'Debe ser posterior a la entrada'
+                                }
+                                return true
+                            },
+                        })}
                         className={campo}
                     />
                     {errors.fechaSalida && (

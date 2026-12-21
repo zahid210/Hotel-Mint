@@ -10,11 +10,15 @@ public record ReservaRequestDTO(
         Integer habitacionId,
 
         @NotBlank(message = "El nombre del huésped es obligatorio")
-        @Size(max = 100, message = "El nombre no puede exceder 100 caracteres")
+        @Size(min = 2, max = 100, message = "El nombre debe tener entre 2 y 100 caracteres")
+        @Pattern(regexp = "^[\\p{L}]+([\\s'-][\\p{L}]+)*$",
+                 message = "El nombre solo puede contener letras y espacios")
         String nombreHuesped,
 
         @NotBlank(message = "El apellido del huésped es obligatorio")
-        @Size(max = 100, message = "El apellido no puede exceder 100 caracteres")
+        @Size(min = 2, max = 100, message = "El apellido debe tener entre 2 y 100 caracteres")
+        @Pattern(regexp = "^[\\p{L}]+([\\s'-][\\p{L}]+)*$",
+                 message = "El apellido solo puede contener letras y espacios")
         String apellidoHuesped,
 
         @NotBlank(message = "El tipo de documento es obligatorio")
@@ -23,7 +27,7 @@ public record ReservaRequestDTO(
         String tipoDocumento,
 
         @NotBlank(message = "El número de documento es obligatorio")
-        @Size(max = 30, message = "El número de documento no puede exceder 30 caracteres")
+        @Size(min = 6, max = 12, message = "El número de documento debe tener entre 6 y 12 caracteres")
         String nroDocumento,
 
         @NotNull(message = "La fecha de entrada es obligatoria")

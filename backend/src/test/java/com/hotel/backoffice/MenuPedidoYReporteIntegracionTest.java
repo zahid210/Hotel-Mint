@@ -207,12 +207,13 @@ class MenuPedidoYReporteIntegracionTest {
                 .andExpect(status().isBadRequest());
 
         LocalDate hoy = LocalDate.now();
+        String dniUnico = String.format("%08d", Math.abs(System.nanoTime()) % 100_000_000L);
         MvcResult created = mvc.perform(post("/api/v1/reservas")
                         .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"habitacionId\":" + hab.getId()
                                 + ",\"nombreHuesped\":\"Ana\",\"apellidoHuesped\":\"Luz\""
-                                + ",\"tipoDocumento\":\"DNI\",\"nroDocumento\":\"D" + (System.nanoTime() % 10000000) + "\""
+                                + ",\"tipoDocumento\":\"DNI\",\"nroDocumento\":\"" + dniUnico + "\""
                                 + ",\"fechaEntrada\":\"" + hoy + "\",\"fechaSalida\":\"" + hoy.plusDays(1) + "\",\"numHuespedes\":1}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.totalEstancia").value(120.0))
@@ -252,6 +253,69 @@ class MenuPedidoYReporteIntegracionTest {
                         .content("{\"monto\":120.00,\"metodoPago\":\"TARJETA\",\"referencia\":\"OP-1\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(pagoId));
+    }
+
+    @Test
+    @WithMockUser(username = "admin_it", roles = "ADMIN")
+    @DisplayName("Reserva valida nombres sin números y formato peruano de DNI, CE y Pasaporte")
+    void reservaValidaNombreYDocumentosPeru() throws Exception {
+        asegurarAdminActor();
+        Habitacion hab = crearHabitacion(EstadoHabitacion.LIBRE, 100.0);
+        LocalDate hoy = LocalDate.now();
+
+        // Nombre con números → 400
+        mvc.perform(post("/api/v1/reservas")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"habitacionId\":" + hab.getId()
+                                + ",\"nombreHuesped\":\"Maria123\",\"apellidoHuesped\":\"Perez\""
+                                + ",\"tipoDocumento\":\"DNI\",\"nroDocumento\":\"41234567\""
+                                + ",\"fechaEntrada\":\"" + hoy + "\",\"fechaSalida\":\"" + hoy.plusDays(1) + "\",\"numHuespedes\":1}"))
+                .andExpect(status().isBadRequest());
+
+        // DNI con 7 dígitos → 400
+        mvc.perform(post("/api/v1/reservas")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"habitacionId\":" + hab.getId()
+                                + ",\"nombreHuesped\":\"María\",\"apellidoHuesped\":\"Pérez\""
+                                + ",\"tipoDocumento\":\"DNI\",\"nroDocumento\":\"1234567\""
+                                + ",\"fechaEntrada\":\"" + hoy + "\",\"fechaSalida\":\"" + hoy.plusDays(1) + "\",\"numHuespedes\":1}"))
+                .andExpect(status().isBadRequest());
+
+        // CE con 8 dígitos → 400
+        mvc.perform(post("/api/v1/reservas")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"habitacionId\":" + hab.getId()
+                                + ",\"nombreHuesped\":\"Sofía\",\"apellidoHuesped\":\"Ramírez\""
+                                + ",\"tipoDocumento\":\"CE\",\"nroDocumento\":\"12345678\""
+                                + ",\"fechaEntrada\":\"" + hoy + "\",\"fechaSalida\":\"" + hoy.plusDays(1) + "\",\"numHuespedes\":1}"))
+                .andExpect(status().isBadRequest());
+
+        // CE válido de 9 dígitos → 201
+        Habitacion habCe = crearHabitacion(EstadoHabitacion.LIBRE, 100.0);
+        String ceUnico = String.format("%09d", Math.abs(System.nanoTime()) % 1_000_000_000L);
+        mvc.perform(post("/api/v1/reservas")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"habitacionId\":" + habCe.getId()
+                                + ",\"nombreHuesped\":\"Sofía\",\"apellidoHuesped\":\"O'Connor\""
+                                + ",\"tipoDocumento\":\"CE\",\"nroDocumento\":\"" + ceUnico + "\""
+                                + ",\"fechaEntrada\":\"" + hoy + "\",\"fechaSalida\":\"" + hoy.plusDays(1) + "\",\"numHuespedes\":1}"))
+                .andExpect(status().isCreated());
+
+        // Pasaporte alfanumérico válido → 201
+        Habitacion habPas = crearHabitacion(EstadoHabitacion.LIBRE, 100.0);
+        String pasUnico = "AB" + String.format("%07d", Math.abs(System.nanoTime()) % 10_000_000L);
+        mvc.perform(post("/api/v1/reservas")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"habitacionId\":" + habPas.getId()
+                                + ",\"nombreHuesped\":\"José Ángel\",\"apellidoHuesped\":\"Pérez-Silva\""
+                                + ",\"tipoDocumento\":\"PASAPORTE\",\"nroDocumento\":\"" + pasUnico + "\""
+                                + ",\"fechaEntrada\":\"" + hoy + "\",\"fechaSalida\":\"" + hoy.plusDays(1) + "\",\"numHuespedes\":1}"))
+                .andExpect(status().isCreated());
     }
 
     @Test

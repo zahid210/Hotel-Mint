@@ -116,6 +116,32 @@ public class ReservaService {
         return "%" + escapado + "%";
     }
 
+    private static void validarDocumento(TipoDocumento tipo, String nroDoc) {
+        switch (tipo) {
+            case DNI -> {
+                if (!nroDoc.matches("^\\d{8}$")) {
+                    throw new IllegalArgumentException(
+                            "El DNI debe tener exactamente 8 dígitos numéricos."
+                    );
+                }
+            }
+            case CE -> {
+                if (!nroDoc.matches("^\\d{9,12}$")) {
+                    throw new IllegalArgumentException(
+                            "El Carné de Extranjería (CE) debe tener entre 9 y 12 dígitos numéricos."
+                    );
+                }
+            }
+            case PASAPORTE -> {
+                if (!nroDoc.matches("^[A-Z0-9]{6,12}$")) {
+                    throw new IllegalArgumentException(
+                            "El Pasaporte debe tener entre 6 y 12 caracteres alfanuméricos."
+                    );
+                }
+            }
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<ReservaResponseDTO> listarPorEstado(String estado) {
         EstadoReserva estadoEnum = parseEstadoReserva(estado);
@@ -185,11 +211,12 @@ public class ReservaService {
             );
         }
 
-        // 5. Obtener o crear huésped validando consistencia del documento
-        String nroDoc = dto.nroDocumento().trim();
-        String nombreHuesped = dto.nombreHuesped().trim();
-        String apellidoHuesped = dto.apellidoHuesped().trim();
+        // 5. Obtener o crear huésped validando formato y consistencia del documento
+        String nroDoc = dto.nroDocumento().trim().toUpperCase(Locale.ROOT);
+        String nombreHuesped = dto.nombreHuesped().trim().replaceAll("\\s+", " ");
+        String apellidoHuesped = dto.apellidoHuesped().trim().replaceAll("\\s+", " ");
         TipoDocumento tipoDoc = TipoDocumento.valueOf(dto.tipoDocumento().trim().toUpperCase(Locale.ROOT));
+        validarDocumento(tipoDoc, nroDoc);
 
         Huesped huesped = huespedRepo.findByNroDocumento(nroDoc)
                 .map(existente -> {
