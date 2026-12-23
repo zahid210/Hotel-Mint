@@ -5,6 +5,7 @@ import { authService } from '@/services/authService'
 import { useThemeStore, aplicarTema, esOscuro } from '@/store/useThemeStore'
 import { PrivateRoute } from '@/components/PrivateRoute'
 import { Modal } from '@/components/Modal'
+import { type Pagina, leerPaginaDeUbicacion, rutaDePagina } from '@/lib/rutas'
 import {
     IconDashboard, IconCalendar, IconSparkles, IconBell,
     IconBarChart, IconBed, IconStore, IconUsers, IconShieldCheck,
@@ -41,17 +42,6 @@ const UsuariosPage = lazy(() =>
 const AuditoriasPage = lazy(() =>
     import('@/features/auditorias/AuditoriasPage').then(m => ({ default: m.AuditoriasPage }))
 )
-
-type Pagina =
-    | 'dashboard'
-    | 'reservas'
-    | 'limpieza'
-    | 'pedidos'
-    | 'habitaciones'
-    | 'menu'
-    | 'reportes'
-    | 'usuarios'
-    | 'auditorias'
 
 type Rol = 'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
 
@@ -92,20 +82,17 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'auditorias',   icon: IconShieldCheck, label: 'Auditoría',    roles: ['ADMIN'] },
 ]
 
-const PAGINAS_VALIDAS = new Set<Pagina>(NAV_ITEMS.map(i => i.id))
-
-function leerPaginaDeHash(): Pagina {
+function leerPaginaDeRuta(): Pagina {
   if (typeof window === 'undefined') return 'dashboard'
-  const raw = window.location.hash.replace(/^#\/?/, '') as Pagina
-  return PAGINAS_VALIDAS.has(raw) ? raw : 'dashboard'
+  return leerPaginaDeUbicacion(window.location.pathname, window.location.hash) ?? 'dashboard'
 }
 
 // ── App principal ─────────────────────────────────────────────
 export default function App() {
   const { nombre, rol, isAuth, logout } = useAuthStore()
   const { tema, toggle } = useThemeStore()
-  const [pagina,          setPagina]          = useState<Pagina>(leerPaginaDeHash)
-  const [visitadas,       setVisitadas]       = useState<Set<Pagina>>(() => new Set([leerPaginaDeHash()]))
+  const [pagina,          setPagina]          = useState<Pagina>(leerPaginaDeRuta)
+  const [visitadas,       setVisitadas]       = useState<Set<Pagina>>(() => new Set([leerPaginaDeRuta()]))
   const [modalAbierto,    setModalAbierto]    = useState(false)
   const [mensaje,         setMensaje]         = useState<string | null>(null)
   const [sidebarAbierto,  setSidebarAbierto]  = useState(false)
@@ -123,11 +110,11 @@ export default function App() {
     }, 3000)
   }, [])
 
-  // Sincroniza navegación con el hash de URL (soporta recarga y botón Atrás/Adelante).
+  // Sincroniza navegación con History API (soporta recarga y botón Atrás/Adelante).
   useEffect(() => {
-    const onHashChange = () => setPagina(leerPaginaDeHash())
-    window.addEventListener('hashchange', onHashChange)
-    return () => window.removeEventListener('hashchange', onHashChange)
+    const onPopState = () => setPagina(leerPaginaDeRuta())
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
   // Re-aplica el tema cuando cambia la preferencia del sistema.
@@ -158,8 +145,8 @@ export default function App() {
       setModalAbierto(false)
       setSidebarAbierto(false)
       setMensaje(null)
-      if (window.location.hash) {
-        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      if (window.location.pathname !== '/' || window.location.hash) {
+        window.history.replaceState(null, '', '/')
       }
       if (typeof BroadcastChannel !== 'undefined') {
         try {
@@ -224,26 +211,29 @@ export default function App() {
     const cerroSesion = prevAuthRef.current && !isAuth
     prevAuthRef.current = isAuth
     if (!isAuth || !rolEfectivo) {
+      document.title = 'Hotel Mint — Back-office'
       if (cerroSesion) {
         setModalAbierto(false)
         setSidebarAbierto(false)
         setMensaje(null)
-        if (window.location.hash) {
-          window.history.replaceState(null, '', window.location.pathname + window.location.search)
+        if (window.location.pathname !== '/' || window.location.hash) {
+          window.history.replaceState(null, '', '/')
         }
       }
       return
     }
-    const esperado = `#/${paginaEfectiva}`
-    if (window.location.hash !== esperado) {
-      window.history.replaceState(null, '', esperado)
+    document.title = `${TITULOS[paginaEfectiva]} — Hotel Mint`
+    const esperado = rutaDePagina(paginaEfectiva)
+    if (window.location.pathname !== esperado || window.location.hash) {
+      window.history.replaceState({ pagina: paginaEfectiva }, '', esperado)
     }
   }, [isAuth, rolEfectivo, paginaEfectiva])
 
   const handleNavClick = (id: Pagina) => {
     setPagina(id)
-    if (window.location.hash !== `#/${id}`) {
-      window.location.hash = `#/${id}`
+    const destino = rutaDePagina(id)
+    if (window.location.pathname !== destino || window.location.hash) {
+      window.history.pushState({ pagina: id }, '', destino)
     }
     setSidebarAbierto(false)
   }

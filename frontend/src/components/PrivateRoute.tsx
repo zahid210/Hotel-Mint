@@ -31,6 +31,12 @@ export function PrivateRoute({ children, onLogin }: Props) {
         return () => { activo = false }
     }, [])
 
+    useEffect(() => {
+        if (!comprobando && !isAuth && (window.location.pathname !== '/' || window.location.hash)) {
+            window.history.replaceState(null, '', '/')
+        }
+    }, [comprobando, isAuth])
+
     if (comprobando) {
         return (
             <div className="min-h-screen flex items-center justify-center text-gray-400 text-[13px] gap-2">
