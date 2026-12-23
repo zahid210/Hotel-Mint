@@ -7,6 +7,7 @@ export interface HuespedResumen {
     apellido:      string
     tipoDocumento: TipoDocumento
     nroDocumento:  string
+    telefono:      string | null
 }
 
 export const huespedService = {

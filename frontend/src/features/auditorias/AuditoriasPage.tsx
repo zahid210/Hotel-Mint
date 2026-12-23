@@ -50,6 +50,8 @@ const ACCION_META: Record<string, { label: string; severidad: Severidad }> = {
     CREAR_RESERVA:              { label: 'Reserva creada',         severidad: 'exito'   },
     CHECKIN:                    { label: 'Check-in',               severidad: 'exito'   },
     CHECKOUT:                   { label: 'Check-out',              severidad: 'exito'   },
+    EXTENDER_RESERVA:           { label: 'Estancia extendida',     severidad: 'neutro'  },
+    CAMBIAR_HABITACION:         { label: 'Cambio de habitación',   severidad: 'neutro'  },
     CANCELAR:                   { label: 'Reserva cancelada',      severidad: 'alerta'  },
     CREAR_HABITACION:           { label: 'Habitación creada',      severidad: 'exito'   },
     CREAR_HABITACIONES_LOTE:    { label: 'Lote de habitaciones',   severidad: 'exito'   },

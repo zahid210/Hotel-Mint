@@ -1,5 +1,7 @@
 package com.hotel.backoffice.controller;
 
+import com.hotel.backoffice.dto.request.CambiarHabitacionDTO;
+import com.hotel.backoffice.dto.request.ExtenderReservaDTO;
 import com.hotel.backoffice.dto.request.ReservaRequestDTO;
 import com.hotel.backoffice.dto.response.PaginaResponseDTO;
 import com.hotel.backoffice.dto.response.ReservaResponseDTO;
@@ -26,12 +28,13 @@ public class ReservaController {
     public ResponseEntity<?> listar(
             @RequestParam(required = false) String estado,
             @RequestParam(required = false) List<String> estados,
+            @RequestParam(required = false) String filtroFecha,
             @RequestParam(required = false) String q,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         if (page != null) {
             return ResponseEntity.ok(PaginaResponseDTO.from(
-                    service.listarPaginado(estado, estados, q, page, size != null ? size : 20)));
+                    service.listarPaginado(estado, estados, filtroFecha, q, page, size != null ? size : 20)));
         }
         if (estado != null && !estado.isBlank()) {
             return ResponseEntity.ok(service.listarPorEstado(estado));
@@ -76,6 +79,20 @@ public class ReservaController {
     @PatchMapping("/{id}/checkout")
     public ResponseEntity<ReservaResponseDTO> checkOut(@PathVariable UUID id) {
         return ResponseEntity.ok(service.realizarCheckOut(id));
+    }
+
+    @PatchMapping("/{id}/extender")
+    public ResponseEntity<ReservaResponseDTO> extender(
+            @PathVariable UUID id,
+            @Valid @RequestBody ExtenderReservaDTO dto) {
+        return ResponseEntity.ok(service.extenderEstancia(id, dto));
+    }
+
+    @PatchMapping("/{id}/cambiar-habitacion")
+    public ResponseEntity<ReservaResponseDTO> cambiarHabitacion(
+            @PathVariable UUID id,
+            @Valid @RequestBody CambiarHabitacionDTO dto) {
+        return ResponseEntity.ok(service.cambiarHabitacion(id, dto));
     }
 
     @PatchMapping("/{id}/cancelar")

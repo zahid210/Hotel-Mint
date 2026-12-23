@@ -7,16 +7,17 @@ import {
     validarNombre,
     sanitizarDocumento,
     validarDocumento,
+    sanitizarTelefono,
+    validarTelefonoOpcional,
     type TipoDocumento,
 } from '@/lib/validacionHuesped'
 import { getServerTime } from '@/services/api'
 import { formatSoles } from '@/lib/format'
 import { huespedService } from '@/services/huespedService'
-import { reservaService, NuevaReservaForm as FormData } from '@/services/reservaService'
+import { reservaService, type NuevaReservaForm as FormData, type Reserva } from '@/services/reservaService'
 import { habitacionService, Habitacion } from '@/services/habitacionService'
 import { IconAlertTriangle, IconCheck } from '@/components/Icons'
 
-// Genera ["00:00", "01:00", ... "23:00"]
 const HORAS = Array.from({ length: 24 }, (_, i) =>
     `${String(i).padStart(2, '0')}:00`
 )
@@ -33,45 +34,53 @@ const nuevaClaveIdempotencia = () =>
         ? crypto.randomUUID()
         : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
-interface Props { onSuccess: () => void }
+interface Props {
+    habitacionInicialId?: number | null
+    walkInInicial?: boolean
+    onSuccess: (reserva?: Reserva) => void
+}
 
-export function NuevaReservaForm({ onSuccess }: Props) {
-    const [disponibles,  setDisponibles]  = useState<Habitacion[]>([])
-    const [cargandoHabs, setCargandoHabs] = useState(true)
-    const [enviando,     setEnviando]     = useState(false)
-    const [errorGlobal,  setErrorGlobal]  = useState<string | null>(null)
+export function NuevaReservaForm({ habitacionInicialId = null, walkInInicial = false, onSuccess }: Props) {
+    const [disponibles,   setDisponibles]   = useState<Habitacion[]>([])
+    const [cargandoHabs,  setCargandoHabs]  = useState(true)
+    const [enviando,      setEnviando]      = useState(false)
+    const [errorGlobal,   setErrorGlobal]   = useState<string | null>(null)
     const [huespedPrevio, setHuespedPrevio] = useState<string | null>(null)
-    const [hoy,          setHoy]          = useState<string>(
+    const [hoy,           setHoy]           = useState<string>(
         () => new Date().toISOString().split('T')[0]
     )
 
-    // Fija una única clave de idempotencia para este intento de envío:
-    // si el usuario reintenta tras un corte de red, evita duplicar la reserva.
     const idempotencyKeyRef = useRef<string>(nuevaClaveIdempotencia())
+    const fechasInicializadasRef = useRef(false)
 
     const {
         register, handleSubmit, watch, setValue, getValues, trigger,
         formState: { errors },
     } = useForm<FormData>({
         defaultValues: {
+            habitacionId:        habitacionInicialId ?? undefined,
             numHuespedes:        1,
             tipoDocumento:       'DNI',
+            telefonoHuesped:     '',
+            fechaEntrada:        new Date().toISOString().split('T')[0],
+            fechaSalida:         sumarDiasIso(new Date().toISOString().split('T')[0], 1),
             horaEntradaAcordada: '15:00',
             horaSalidaAcordada:  '12:00',
+            checkInInmediato:    walkInInicial,
         },
     })
 
-    const habitacionIdSel  = watch('habitacionId')
-    const tipoDocumentoSel = (watch('tipoDocumento') || 'DNI') as TipoDocumento
-    const nroDocumentoSel  = watch('nroDocumento') ?? ''
-    const fechaEntradaSel  = watch('fechaEntrada')
-    const fechaSalidaSel   = watch('fechaSalida')
-    const horaEntradaSel   = watch('horaEntradaAcordada') || '15:00'
-    const horaSalidaSel    = watch('horaSalidaAcordada') || '12:00'
-    const numHuespedesSel  = watch('numHuespedes')
-    const docCfg           = DOC_CONFIG[tipoDocumentoSel] ?? DOC_CONFIG.DNI
+    const habitacionIdSel   = watch('habitacionId')
+    const tipoDocumentoSel  = (watch('tipoDocumento') || 'DNI') as TipoDocumento
+    const nroDocumentoSel   = watch('nroDocumento') ?? ''
+    const fechaEntradaSel   = watch('fechaEntrada')
+    const fechaSalidaSel    = watch('fechaSalida')
+    const horaEntradaSel    = watch('horaEntradaAcordada') || '15:00'
+    const horaSalidaSel     = watch('horaSalidaAcordada') || '12:00'
+    const numHuespedesSel   = watch('numHuespedes')
+    const checkInInmediato  = Boolean(watch('checkInInmediato'))
+    const docCfg            = DOC_CONFIG[tipoDocumentoSel] ?? DOC_CONFIG.DNI
 
-    // Si el usuario edita cualquier campo del formulario, rota la clave de idempotencia.
     useEffect(() => {
         const sub = watch(() => {
             idempotencyKeyRef.current = nuevaClaveIdempotencia()
@@ -85,8 +94,23 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         Promise.all([habitacionService.listarTodas(), getServerTime()])
             .then(([todas, tiempo]) => {
                 if (!activo) return
-                setDisponibles(todas.filter(h => h.estado !== 'MANTENIMIENTO'))
+                const filtradas = todas.filter(h => h.estado !== 'MANTENIMIENTO')
+                setDisponibles(filtradas)
                 setHoy(tiempo.fecha)
+                if (!fechasInicializadasRef.current) {
+                    fechasInicializadasRef.current = true
+                    const habIni = habitacionInicialId
+                        ? filtradas.find(h => h.id === habitacionInicialId)
+                        : null
+                    const entradaDefault = habIni?.estado === 'LIMPIEZA'
+                        ? sumarDiasIso(tiempo.fecha, 1)
+                        : tiempo.fecha
+                    setValue('fechaEntrada', entradaDefault)
+                    setValue('fechaSalida', sumarDiasIso(entradaDefault, 1))
+                    if (habIni) {
+                        setValue('habitacionId', habIni.id)
+                    }
+                }
             })
             .catch(e => {
                 if (!activo || esSesionExpirada(e)) return
@@ -94,12 +118,21 @@ export function NuevaReservaForm({ onSuccess }: Props) {
             })
             .finally(() => { if (activo) setCargandoHabs(false) })
         return () => { activo = false }
-    }, [])
+    }, [habitacionInicialId, setValue])
 
     const habSeleccionada = useMemo(
         () => disponibles.find(h => h.id === Number(habitacionIdSel)) ?? null,
         [disponibles, habitacionIdSel]
     )
+
+    const puedeCheckInInmediato =
+        habSeleccionada?.estado === 'LIBRE' && fechaEntradaSel === hoy
+
+    useEffect(() => {
+        if (!puedeCheckInInmediato && checkInInmediato) {
+            setValue('checkInInmediato', false)
+        }
+    }, [puedeCheckInInmediato, checkInInmediato, setValue])
 
     const maxHuespedes = Math.min(Math.max(habSeleccionada?.capacidad ?? 10, 1), 10)
     const minFechaEntrada = habSeleccionada?.estado === 'LIMPIEZA'
@@ -108,6 +141,13 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     const minFechaSalida = fechaEntradaSel
         ? sumarDiasIso(fechaEntradaSel, 1)
         : sumarDiasIso(minFechaEntrada, 1)
+
+    // Si el usuario cambia fechaEntrada >= fechaSalida, ajusta fechaSalida automáticamente a entrada + 1 día
+    useEffect(() => {
+        if (fechaEntradaSel && (!fechaSalidaSel || fechaSalidaSel <= fechaEntradaSel)) {
+            setValue('fechaSalida', sumarDiasIso(fechaEntradaSel, 1))
+        }
+    }, [fechaEntradaSel, fechaSalidaSel, setValue])
 
     useEffect(() => {
         if (Number(numHuespedesSel) > maxHuespedes) {
@@ -126,7 +166,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         }
     }, [tipoDocumentoSel, getValues, setValue, trigger, errors.nroDocumento])
 
-    // Autocompletado de huésped recurrente cuando el documento tiene formato válido
+    // Autocompletado de huésped recurrente (nombre, apellido y teléfono)
     useEffect(() => {
         const limpio = sanitizarDocumento(tipoDocumentoSel, nroDocumentoSel)
         if (validarDocumento(tipoDocumentoSel, limpio) !== null) {
@@ -141,6 +181,9 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                     if (encontrado) {
                         setValue('nombreHuesped', encontrado.nombre, { shouldValidate: true })
                         setValue('apellidoHuesped', encontrado.apellido, { shouldValidate: true })
+                        if (encontrado.telefono && !getValues('telefonoHuesped')) {
+                            setValue('telefonoHuesped', encontrado.telefono)
+                        }
                         setHuespedPrevio(`${encontrado.nombre} ${encontrado.apellido}`)
                     } else {
                         setHuespedPrevio(null)
@@ -154,9 +197,8 @@ export function NuevaReservaForm({ onSuccess }: Props) {
             activo = false
             window.clearTimeout(timer)
         }
-    }, [tipoDocumentoSel, nroDocumentoSel, setValue])
+    }, [tipoDocumentoSel, nroDocumentoSel, setValue, getValues])
 
-    // Vista previa en vivo de noches facturables y tarifa estimada (paridad con Reserva.calcularNochesFacturables)
     const resumenEstimado = useMemo(() => {
         if (!habSeleccionada || !fechaEntradaSel || !fechaSalidaSel || fechaSalidaSel <= fechaEntradaSel) {
             return null
@@ -189,6 +231,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         const nombreLimpio = data.nombreHuesped.trim().replace(/\s+/g, ' ')
         const apellidoLimpio = data.apellidoHuesped.trim().replace(/\s+/g, ' ')
         const docLimpio = sanitizarDocumento(tipoDocumentoSel, data.nroDocumento)
+        const telLimpio = (data.telefonoHuesped ?? '').trim()
 
         if (data.fechaEntrada && data.fechaEntrada < minFechaEntrada) {
             setErrorGlobal(
@@ -210,19 +253,21 @@ export function NuevaReservaForm({ onSuccess }: Props) {
         setEnviando(true)
         setErrorGlobal(null)
         try {
-            await reservaService.crear({
+            const creada = await reservaService.crear({
                 ...data,
                 nombreHuesped: nombreLimpio,
                 apellidoHuesped: apellidoLimpio,
                 nroDocumento: docLimpio,
+                telefonoHuesped: telLimpio || undefined,
                 notas: data.notas?.trim() ?? '',
                 habitacionId: Number(data.habitacionId),
                 numHuespedes: Number(data.numHuespedes),
                 horaEntradaAcordada: data.horaEntradaAcordada || '15:00',
                 horaSalidaAcordada:  data.horaSalidaAcordada  || '12:00',
+                checkInInmediato:    puedeCheckInInmediato && Boolean(data.checkInInmediato),
             }, idempotencyKeyRef.current)
             idempotencyKeyRef.current = nuevaClaveIdempotencia()
-            onSuccess()
+            onSuccess(creada)
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setErrorGlobal(e instanceof Error ? e.message : 'Error desconocido')
@@ -236,7 +281,7 @@ export function NuevaReservaForm({ onSuccess }: Props) {
     const err   = 'text-[11px] text-red-500 mt-1.5'
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 
             {errorGlobal && (
                 <div
@@ -302,6 +347,49 @@ export function NuevaReservaForm({ onSuccess }: Props) {
 
             <div className="grid grid-cols-2 gap-3">
                 <div>
+                    <label htmlFor="tipoDocumento" className={lbl}>Tipo doc.</label>
+                    <select id="tipoDocumento" {...register('tipoDocumento')} className={campo}>
+                        <option value="DNI">DNI</option>
+                        <option value="CE">CE</option>
+                        <option value="PASAPORTE">Pasaporte</option>
+                    </select>
+                </div>
+                <div>
+                    <label htmlFor="nroDocumento" className={lbl}>
+                        N° Documento *
+                    </label>
+                    <input
+                        id="nroDocumento"
+                        type="text"
+                        inputMode={docCfg.inputMode}
+                        maxLength={docCfg.maxLength}
+                        autoComplete="off"
+                        {...register('nroDocumento', {
+                            validate: v => validarDocumento(tipoDocumentoSel, v ?? '') ?? true,
+                            onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                                const limpio = sanitizarDocumento(tipoDocumentoSel, e.target.value)
+                                if (limpio !== e.target.value) {
+                                    setValue('nroDocumento', limpio, { shouldValidate: !!errors.nroDocumento })
+                                }
+                            },
+                        })}
+                        className={`${campo} font-mono`}
+                        placeholder={docCfg.placeholder}
+                    />
+                    {errors.nroDocumento && (
+                        <p className={err}>{errors.nroDocumento.message}</p>
+                    )}
+                    {huespedPrevio && !errors.nroDocumento && (
+                        <p className="inline-flex items-center gap-1 text-[11px] text-emerald-600 mt-1">
+                            <IconCheck className="w-3 h-3 flex-shrink-0" />
+                            Huésped registrado: {huespedPrevio}
+                        </p>
+                    )}
+                </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+                <div>
                     <label htmlFor="nombreHuesped" className={lbl}>Nombre *</label>
                     <input
                         id="nombreHuesped"
@@ -347,47 +435,38 @@ export function NuevaReservaForm({ onSuccess }: Props) {
 
             <div className="grid grid-cols-2 gap-3">
                 <div>
-                    <label htmlFor="tipoDocumento" className={lbl}>Tipo doc.</label>
-                    <select id="tipoDocumento" {...register('tipoDocumento')} className={campo}>
-                        <option value="DNI">DNI</option>
-                        <option value="CE">CE</option>
-                        <option value="PASAPORTE">Pasaporte</option>
-                    </select>
-                    {errors.tipoDocumento && (
-                        <p className={err}>{errors.tipoDocumento.message}</p>
-                    )}
-                </div>
-                <div>
-                    <label htmlFor="nroDocumento" className={lbl}>
-                        N° Documento *
-                    </label>
+                    <label htmlFor="telefonoHuesped" className={lbl}>Teléfono / WhatsApp</label>
                     <input
-                        id="nroDocumento"
-                        type="text"
-                        inputMode={docCfg.inputMode}
-                        maxLength={docCfg.maxLength}
+                        id="telefonoHuesped"
+                        type="tel"
+                        inputMode="tel"
+                        maxLength={20}
                         autoComplete="off"
-                        {...register('nroDocumento', {
-                            validate: v => validarDocumento(tipoDocumentoSel, v ?? '') ?? true,
+                        {...register('telefonoHuesped', {
+                            validate: v => validarTelefonoOpcional(v ?? '') ?? true,
                             onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
-                                const limpio = sanitizarDocumento(tipoDocumentoSel, e.target.value)
+                                const limpio = sanitizarTelefono(e.target.value)
                                 if (limpio !== e.target.value) {
-                                    setValue('nroDocumento', limpio, { shouldValidate: !!errors.nroDocumento })
+                                    setValue('telefonoHuesped', limpio, { shouldValidate: !!errors.telefonoHuesped })
                                 }
                             },
                         })}
                         className={`${campo} font-mono`}
-                        placeholder={docCfg.placeholder}
+                        placeholder="999 999 999"
                     />
-                    {errors.nroDocumento && (
-                        <p className={err}>{errors.nroDocumento.message}</p>
+                    {errors.telefonoHuesped && (
+                        <p className={err}>{errors.telefonoHuesped.message}</p>
                     )}
-                    {huespedPrevio && !errors.nroDocumento && (
-                        <p className="inline-flex items-center gap-1 text-[11px] text-emerald-600 mt-1">
-                            <IconCheck className="w-3 h-3 flex-shrink-0" />
-                            Huésped registrado: {huespedPrevio}
-                        </p>
-                    )}
+                </div>
+                <div>
+                    <label htmlFor="numHuespedes" className={lbl}>
+                        N° huéspedes{habSeleccionada ? ` (máx. ${habSeleccionada.capacidad})` : ''}
+                    </label>
+                    <select id="numHuespedes" {...register('numHuespedes')} className={campo}>
+                        {Array.from({ length: maxHuespedes }, (_, idx) => idx + 1).map(n => (
+                            <option key={n} value={n}>{n}</option>
+                        ))}
+                    </select>
                 </div>
             </div>
 
@@ -463,26 +542,18 @@ export function NuevaReservaForm({ onSuccess }: Props) {
                 </div>
             </div>
 
-            <div className="flex items-start gap-2 p-3 bg-amber-50/70 border
-                      border-amber-200/70 rounded-lg">
-                <IconAlertTriangle className="w-3.5 h-3.5 text-amber-500 flex-shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-700 leading-relaxed">
-                    <strong>Política del hotel:</strong> si el huésped permanece después
-                    de las 00:00 de su fecha de salida, se cobra automáticamente
-                    1 noche adicional completa.
-                </p>
-            </div>
-
-            <div className="w-1/2">
-                <label htmlFor="numHuespedes" className={lbl}>
-                    N° huéspedes{habSeleccionada ? ` (máx. ${habSeleccionada.capacidad})` : ''}
+            {puedeCheckInInmediato && (
+                <label className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border border-emerald-200/80 bg-emerald-50/50 cursor-pointer">
+                    <input
+                        type="checkbox"
+                        {...register('checkInInmediato')}
+                        className="w-4 h-4 accent-emerald-600"
+                    />
+                    <span className="text-[12px] font-medium text-emerald-800">
+                        Registrar entrada ahora (check-in inmediato)
+                    </span>
                 </label>
-                <select id="numHuespedes" {...register('numHuespedes')} className={campo}>
-                    {Array.from({ length: maxHuespedes }, (_, idx) => idx + 1).map(n => (
-                        <option key={n} value={n}>{n}</option>
-                    ))}
-                </select>
-            </div>
+            )}
 
             <div>
                 <label htmlFor="notas" className={lbl}>Notas</label>
@@ -515,11 +586,13 @@ export function NuevaReservaForm({ onSuccess }: Props) {
             >
                 {enviando
                     ? <span className="flex items-center justify-center gap-2">
-              <span className="w-3.5 h-3.5 border-2 border-white/30
-                               border-t-white t-spin animate-spin" />
-              Confirmando...
-            </span>
-                    : 'Confirmar reserva'}
+                        <span className="w-3.5 h-3.5 border-2 border-white/30
+                                         border-t-white t-spin animate-spin" />
+                        Confirmando...
+                    </span>
+                    : (puedeCheckInInmediato && checkInInmediato
+                        ? 'Confirmar y dar entrada'
+                        : 'Confirmar reserva')}
             </button>
         </form>
     )

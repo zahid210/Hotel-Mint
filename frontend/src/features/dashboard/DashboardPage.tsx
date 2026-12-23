@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, memo } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
+import { normalizarTexto } from '@/lib/format'
 import { useIsDesktop } from '@/lib/useIsDesktop'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useDashboard } from './hooks/useDashboard'
@@ -8,11 +9,21 @@ import { ReservaDetailPanel } from '@/features/reservas/components/ReservaDetail
 import { BottomSheet } from '@/components/BottomSheet'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
 import { IconBed } from '@/components/Icons'
+import type { ExtenderReservaPayload, CambiarHabitacionPayload, Reserva } from '@/services/reservaService'
 
-type Filtro = 'TODAS' | 'LIBRE' | 'OCUPADA' | 'LIMPIEZA' | 'EXCEDIDAS'
+type Filtro =
+    | 'TODAS'
+    | 'LIBRE'
+    | 'OCUPADA'
+    | 'LIMPIEZA'
+    | 'MANTENIMIENTO'
+    | 'EXCEDIDAS'
+    | 'ENTRADAS_HOY'
+    | 'SALIDAS_HOY'
 
 interface Props {
-    onNuevaReserva: () => void
+    onNuevaReserva: (habitacionId?: number, walkIn?: boolean) => void
+    onNuevoPedido?: (reserva: Reserva) => void
     onMensaje: (msg: string) => void
     refreshSignal?: number
     activa?: boolean
@@ -20,6 +31,7 @@ interface Props {
 
 export const DashboardPage = memo(function DashboardPage({
     onNuevaReserva,
+    onNuevoPedido,
     onMensaje,
     refreshSignal = 0,
     activa = true,
@@ -27,18 +39,19 @@ export const DashboardPage = memo(function DashboardPage({
     const {
         habitacionesConReserva,
         stats, HOY, cargadoInicial, refrescando, error, procesando,
-        cargar, refrescar, checkIn, checkOut, cancelar,
+        cargar, refrescar, checkIn, checkOut, cancelar, extender, cambiarHabitacion,
         marcarLista,
     } = useDashboard(refreshSignal, activa)
 
     const esDesktop = useIsDesktop()
 
-    const rol       = useAuthStore(s => s.rol)
+    const rol        = useAuthStore(s => s.rol)
     const esLimpieza = rol === 'LIMPIEZA'
 
     const [filtro,         setFiltro]         = useState<Filtro>(
         esLimpieza ? 'LIMPIEZA' : 'TODAS'
     )
+    const [busqueda,       setBusqueda]       = useState('')
     const [seleccionadaId, setSeleccionadaId] = useState<number | null>(null)
 
     const seleccionada = useMemo(
@@ -47,10 +60,26 @@ export const DashboardPage = memo(function DashboardPage({
     )
 
     const filtradas = useMemo(() => {
-        if (filtro === 'TODAS')      return habitacionesConReserva
-        if (filtro === 'EXCEDIDAS')  return habitacionesConReserva.filter(h => h.excedida)
-        return habitacionesConReserva.filter(h => h.estado === filtro)
-    }, [habitacionesConReserva, filtro])
+        const q = normalizarTexto(busqueda).trim()
+        return habitacionesConReserva.filter(h => {
+            if (filtro === 'EXCEDIDAS' && !h.excedida) return false
+            if (filtro === 'ENTRADAS_HOY' && !(h.reservaActiva?.estado === 'CONFIRMADA' && h.reservaActiva.fechaEntrada === HOY)) return false
+            if (filtro === 'SALIDAS_HOY' && !(h.reservaActiva?.estado === 'CHECKIN' && h.reservaActiva.fechaSalida === HOY)) return false
+            if ((filtro === 'LIBRE' || filtro === 'OCUPADA' || filtro === 'LIMPIEZA' || filtro === 'MANTENIMIENTO') && h.estado !== filtro) {
+                return false
+            }
+            if (!q) return true
+            const huesped = h.reservaActiva
+                ? `${h.reservaActiva.nombreHuesped} ${h.reservaActiva.apellidoHuesped} ${h.reservaActiva.nroDocumento}`
+                : ''
+            return (
+                normalizarTexto(h.numero).includes(q) ||
+                normalizarTexto(h.tipo).includes(q) ||
+                normalizarTexto(`piso ${h.piso}`).includes(q) ||
+                normalizarTexto(huesped).includes(q)
+            )
+        })
+    }, [habitacionesConReserva, filtro, busqueda, HOY])
 
     const pisosConHabitaciones = useMemo(() =>
         Array.from(new Set(filtradas.map(h => h.piso))).sort((a, b) => a - b),
@@ -59,9 +88,16 @@ export const DashboardPage = memo(function DashboardPage({
     const handleClickCard = useCallback((id: number) => {
         if (esLimpieza) return
         const hab = habitacionesConReserva.find(h => h.id === id)
-        if (!hab?.reservaActiva) return
-        setSeleccionadaId(prev => prev === id ? null : id)
-    }, [habitacionesConReserva, esLimpieza])
+        if (!hab) return
+        if (hab.reservaActiva) {
+            setSeleccionadaId(prev => prev === id ? null : id)
+            return
+        }
+        if (hab.estado === 'LIBRE') {
+            setSeleccionadaId(null)
+            onNuevaReserva(hab.id, true)
+        }
+    }, [habitacionesConReserva, esLimpieza, onNuevaReserva])
 
     const handleMarcarLista = useCallback(async (habitacionId: number) => {
         try {
@@ -92,25 +128,35 @@ export const DashboardPage = memo(function DashboardPage({
         return actualizada
     }, [cancelar, onMensaje])
 
+    const handleExtender = useCallback(async (reservaId: string, payload: ExtenderReservaPayload) => {
+        const actualizada = await extender(reservaId, payload)
+        onMensaje(`Estancia extendida · Hab. ${actualizada.habitacionNumero}`)
+        return actualizada
+    }, [extender, onMensaje])
+
+    const handleCambiarHabitacion = useCallback(async (reservaId: string, payload: CambiarHabitacionPayload) => {
+        const actualizada = await cambiarHabitacion(reservaId, payload)
+        setSeleccionadaId(actualizada.habitacionId)
+        onMensaje(`Huésped trasladado a Hab. ${actualizada.habitacionNumero}`)
+        return actualizada
+    }, [cambiarHabitacion, onMensaje])
+
     return (
         <div className="flex gap-5 h-full min-h-0">
 
-            {/* ════════════════════════════════════════════════════
-          ÁREA PRINCIPAL
-      ════════════════════════════════════════════════════ */}
             <div className="flex-1 min-w-0 flex flex-col gap-4 min-h-0">
 
-                {/* ── Stats: tarjetas responsivas ─────────────────────── */}
+                {/* ── Stats clickeables ──────────────────────────────── */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 flex-shrink-0">
-                    {[
-                        { label: 'Libres',       value: stats.libre,          color: 'text-emerald-600', filtro: 'LIBRE'     },
-                        { label: 'Ocupadas',     value: stats.ocupada,        color: 'text-rose-600',    filtro: 'OCUPADA'   },
-                        { label: 'Limpieza',     value: stats.limpieza,       color: 'text-blue-600',    filtro: 'LIMPIEZA'  },
-                        { label: 'Excedidas',    value: stats.excedidas,      color: 'text-amber-600',   filtro: 'EXCEDIDAS' },
-                        { label: 'Ocupación',    value: `${stats.ocupacion}%`, color: 'text-ink',        filtro: null        },
-                        { label: 'Entradas hoy', value: stats.entradasHoy,    color: 'text-violet-600',  filtro: null        },
-                        { label: 'Salidas hoy',  value: stats.salidasHoy,     color: 'text-orange-600',  filtro: null        },
-                    ].map((s, i) => {
+                    {([
+                        { label: 'Libres',       value: stats.libre,          color: 'text-emerald-600', filtro: 'LIBRE'        },
+                        { label: 'Ocupadas',     value: stats.ocupada,        color: 'text-rose-600',    filtro: 'OCUPADA'      },
+                        { label: 'Limpieza',     value: stats.limpieza,       color: 'text-blue-600',    filtro: 'LIMPIEZA'     },
+                        { label: 'Excedidas',    value: stats.excedidas,      color: 'text-amber-600',   filtro: 'EXCEDIDAS'    },
+                        { label: 'Ocupación',    value: `${stats.ocupacion}%`, color: 'text-ink',        filtro: null           },
+                        { label: 'Entradas hoy', value: stats.entradasHoy,    color: 'text-violet-600',  filtro: 'ENTRADAS_HOY' },
+                        { label: 'Salidas hoy',  value: stats.salidasHoy,     color: 'text-orange-600',  filtro: 'SALIDAS_HOY'  },
+                    ] as { label: string; value: string | number; color: string; filtro: Filtro | null }[]).map((s, i) => {
                         const activo = !!s.filtro && filtro === s.filtro
                         return (
                             <div
@@ -119,13 +165,13 @@ export const DashboardPage = memo(function DashboardPage({
                                 aria-pressed={s.filtro ? activo : undefined}
                                 tabIndex={s.filtro ? 0 : undefined}
                                 onClick={() => s.filtro && setFiltro(
-                                    filtro === s.filtro ? 'TODAS' : s.filtro as Filtro
+                                    filtro === s.filtro ? 'TODAS' : s.filtro
                                 )}
                                 onKeyDown={s.filtro
                                     ? (e) => {
                                         if (e.key === 'Enter' || e.key === ' ') {
                                             e.preventDefault()
-                                            setFiltro(filtro === s.filtro ? 'TODAS' : s.filtro as Filtro)
+                                            setFiltro(filtro === s.filtro ? 'TODAS' : s.filtro!)
                                         }
                                     }
                                     : undefined}
@@ -140,7 +186,7 @@ export const DashboardPage = memo(function DashboardPage({
                                     {s.label}
                                 </div>
                                 <div className={`text-[20px] font-semibold leading-none font-mono tracking-tight
-                  ${activo ? 'text-brand' : s.color}`}>
+                                    ${activo ? 'text-brand' : s.color}`}>
                                     {s.value}
                                 </div>
                             </div>
@@ -148,38 +194,36 @@ export const DashboardPage = memo(function DashboardPage({
                     })}
                 </div>
 
-                {/* ── Controles ─────────────────────────────────────── */}
+                {/* ── Controles y búsqueda rápida ────────────────────── */}
                 <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
                     <div className="t-seg">
-                        {(['TODAS', 'LIBRE', 'OCUPADA', 'LIMPIEZA', 'EXCEDIDAS'] as Filtro[])
-                            .map(f => (
-                                <button
-                                    key={f}
-                                    type="button"
-                                    onClick={() => setFiltro(f)}
-                                    className={`t-seg-btn ${filtro === f ? 't-seg-btn--active' : ''}`}
-                                >
-                                    {f === 'TODAS'    ? 'Todas'    :
-                                        f === 'EXCEDIDAS'? 'Excedidas':
-                                            f.charAt(0) + f.slice(1).toLowerCase()}
-                                </button>
-                            ))}
+                        {([
+                            { id: 'TODAS',         label: 'Todas'       },
+                            { id: 'LIBRE',         label: 'Libres'      },
+                            { id: 'OCUPADA',       label: 'Ocupadas'    },
+                            { id: 'LIMPIEZA',      label: 'Limpieza'    },
+                            { id: 'MANTENIMIENTO', label: stats.mantenimiento > 0 ? `Mant. (${stats.mantenimiento})` : 'Mant.' },
+                            { id: 'EXCEDIDAS',     label: 'Excedidas'   },
+                        ] as { id: Filtro; label: string }[]).map(f => (
+                            <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => setFiltro(f.id)}
+                                className={`t-seg-btn ${filtro === f.id ? 't-seg-btn--active' : ''}`}
+                            >
+                                {f.label}
+                            </button>
+                        ))}
                     </div>
 
-                    <div className="hidden lg:flex items-center gap-3 text-[11px] text-gray-400 ml-1">
-            <span className="flex items-center gap-1.5">
-              <span className="w-3 h-0.5 bg-orange-400 rounded-full" />
-              Sale hoy
-            </span>
-                        <span className="flex items-center gap-1.5">
-              <span className="w-3 h-0.5 bg-violet-400 rounded-full" />
-              Entrada pendiente
-            </span>
-                        <span className="flex items-center gap-1.5">
-              <span className="w-3 h-0.5 bg-apple rounded-full" />
-              Marcar lista
-            </span>
-                    </div>
+                    <input
+                        type="text"
+                        value={busqueda}
+                        onChange={e => setBusqueda(e.target.value)}
+                        placeholder="Buscar habitación, tipo o huésped..."
+                        aria-label="Buscar habitaciones en tablero"
+                        className="t-input flex-1 min-w-44"
+                    />
 
                     <div className="ml-auto flex gap-2">
                         <ToolbarActions
@@ -188,7 +232,7 @@ export const DashboardPage = memo(function DashboardPage({
                             refreshAriaLabel="Actualizar todo"
                             refreshTitulo="Actualizar todo"
                             crear={!esLimpieza
-                                ? { onClick: onNuevaReserva, label: '+ Nueva reserva' }
+                                ? { onClick: () => onNuevaReserva(), label: '+ Nueva reserva' }
                                 : undefined}
                         />
                     </div>
@@ -201,24 +245,27 @@ export const DashboardPage = memo(function DashboardPage({
                 {/* ── Grid por pisos ────────────────────────────────── */}
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-1">
                     {!cargadoInicial ? (
-                        <div className="flex items-center justify-center h-48
-                            text-gray-400 text-[13px] gap-2">
-              <span className="w-4 h-4 border-2 border-gray-200
-                               border-t-apple t-spin animate-spin" />
+                        <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
                             Cargando habitaciones...
                         </div>
                     ) : pisosConHabitaciones.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-48
-                            text-gray-400 gap-2">
+                        <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                             <IconBed className="w-7 h-7 opacity-25" />
-                            <div className="text-[13px]">No hay habitaciones en este estado</div>
-                            <button
-                                type="button"
-                                onClick={() => setFiltro('TODAS')}
-                                className="text-apple text-[12px] font-medium hover:underline mt-1"
-                            >
-                                Ver todas
-                            </button>
+                            <div className="text-[13px]">
+                                {habitacionesConReserva.length === 0
+                                    ? 'Aún no hay habitaciones configuradas en el hotel'
+                                    : 'No hay habitaciones que coincidan con este filtro'}
+                            </div>
+                            {(filtro !== 'TODAS' || busqueda) && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setFiltro('TODAS'); setBusqueda('') }}
+                                    className="text-apple text-[12px] font-medium hover:underline mt-1"
+                                >
+                                    Ver todas
+                                </button>
+                            )}
                         </div>
                     ) : (
                         pisosConHabitaciones.map(piso => {
@@ -226,13 +273,12 @@ export const DashboardPage = memo(function DashboardPage({
                             return (
                                 <div key={piso}>
                                     <div className="flex items-center gap-2 mb-3">
-                    <span className="text-[11px] font-semibold text-gray-400
-                                     uppercase tracking-wider">
-                      Piso {piso}
-                    </span>
+                                        <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
+                                            Piso {piso}
+                                        </span>
                                         <span className="text-[11px] text-gray-300">
-                      ({delPiso.length})
-                    </span>
+                                            ({delPiso.length})
+                                        </span>
                                         <div className="flex-1 h-px bg-gray-200/60" />
                                     </div>
 
@@ -248,6 +294,7 @@ export const DashboardPage = memo(function DashboardPage({
                                                 hoy={HOY}
                                                 onClick={handleClickCard}
                                                 onMarcarLista={handleMarcarLista}
+                                                puedeReservarLibre={!esLimpieza}
                                             />
                                         ))}
                                     </div>
@@ -260,15 +307,12 @@ export const DashboardPage = memo(function DashboardPage({
                         <p className="text-[11px] text-gray-300 text-center pb-2">
                             {esLimpieza
                                 ? 'Botón "Lista" = habitación limpiada y disponible'
-                                : 'Clic en habitación con huésped · Botón "Lista" en limpieza para liberar'}
+                                : 'Clic en libre para reservar rápido · Clic en ocupada/entrada para gestionar · "Lista" para liberar limpieza'}
                         </p>
                     )}
                 </div>
             </div>
 
-            {/* ════════════════════════════════════════════════════
-    PANEL LATERAL (montado solo en el breakpoint activo)
-══════════════════════════════════════════════════════ */}
             {seleccionada?.reservaActiva && (
                 esDesktop ? (
                     <div className="flex-shrink-0 animate-slideIn">
@@ -280,6 +324,9 @@ export const DashboardPage = memo(function DashboardPage({
                             onCheckIn={handleCheckIn}
                             onCheckOut={handleCheckOut}
                             onCancelar={handleCancelar}
+                            onExtender={handleExtender}
+                            onCambiarHabitacion={handleCambiarHabitacion}
+                            onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
                         />
                     </div>
@@ -296,6 +343,9 @@ export const DashboardPage = memo(function DashboardPage({
                             onCheckIn={handleCheckIn}
                             onCheckOut={handleCheckOut}
                             onCancelar={handleCancelar}
+                            onExtender={handleExtender}
+                            onCambiarHabitacion={handleCambiarHabitacion}
+                            onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
                         />
                     </BottomSheet>

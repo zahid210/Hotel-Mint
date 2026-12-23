@@ -33,15 +33,16 @@ export function PanelPagosReserva({
     onMensaje,
 }: Props) {
     const [formPagoAbierto, setFormPagoAbierto] = useState(false)
+    const [confirmCobroTotal, setConfirmCobroTotal] = useState(false)
     const [montoPago, setMontoPago] = useState('')
     const [refPago, setRefPago] = useState('')
     const [guardandoPago, setGuardandoPago] = useState(false)
 
     const idempotencyKeyRef = useRef<string>(nuevaClavePago())
 
-    // Reinicia formulario y clave de idempotencia al cambiar de reserva
     useEffect(() => {
         setFormPagoAbierto(false)
+        setConfirmCobroTotal(false)
         setMontoPago('')
         setRefPago('')
         idempotencyKeyRef.current = nuevaClavePago()
@@ -49,10 +50,37 @@ export function PanelPagosReserva({
 
     const abrirFormulario = () => {
         idempotencyKeyRef.current = nuevaClavePago()
+        setConfirmCobroTotal(false)
         setMontoPago(cuenta && cuenta.saldoPendiente > 0 ? String(cuenta.saldoPendiente) : '')
         setRefPago('')
         onError(null)
         setFormPagoAbierto(true)
+    }
+
+    const registrarMonto = async (valor: number, referencia?: string) => {
+        setGuardandoPago(true)
+        onError(null)
+        try {
+            await pagoService.registrarPago(
+                reservaId,
+                {
+                    monto: valor,
+                    referencia: referencia?.trim() || undefined,
+                },
+                idempotencyKeyRef.current
+            )
+            idempotencyKeyRef.current = nuevaClavePago()
+            setFormPagoAbierto(false)
+            setConfirmCobroTotal(false)
+            setRefPago('')
+            onMensaje(`Pago de ${formatSoles(valor)} registrado`)
+            await onRecargarCuenta()
+        } catch (err: unknown) {
+            if (esSesionExpirada(err)) return
+            onError(err instanceof Error ? err.message : 'Error al registrar pago')
+        } finally {
+            setGuardandoPago(false)
+        }
     }
 
     const handleRegistrarPago = async (e: React.FormEvent) => {
@@ -68,28 +96,7 @@ export function PanelPagosReserva({
             onError(`El monto no puede exceder el saldo pendiente (${formatSoles(cuenta.saldoPendiente)})`)
             return
         }
-        setGuardandoPago(true)
-        onError(null)
-        try {
-            await pagoService.registrarPago(
-                reservaId,
-                {
-                    monto: valor,
-                    referencia: refPago.trim() || undefined,
-                },
-                idempotencyKeyRef.current
-            )
-            idempotencyKeyRef.current = nuevaClavePago()
-            setFormPagoAbierto(false)
-            setRefPago('')
-            onMensaje(`Pago de ${formatSoles(valor)} registrado`)
-            await onRecargarCuenta()
-        } catch (err: unknown) {
-            if (esSesionExpirada(err)) return
-            onError(err instanceof Error ? err.message : 'Error al registrar pago')
-        } finally {
-            setGuardandoPago(false)
-        }
+        await registrarMonto(valor, refPago)
     }
 
     if (cargandoCuenta && !cuenta) {
@@ -161,18 +168,59 @@ export function PanelPagosReserva({
 
             {estadoReserva !== 'CANCELADA' && cuenta.saldoPendiente > 0 && (
                 <div className="pt-2">
-                    {!formPagoAbierto ? (
-                        <button
-                            type="button"
-                            onClick={abrirFormulario}
-                            className="w-full py-1.5 inline-flex items-center justify-center gap-1
-                             text-[11px] font-medium text-brand
-                             border border-brand/25 rounded-md bg-white
-                             hover:bg-brand-soft transition-colors"
-                        >
-                            <IconPlus className="w-3 h-3" />
-                            Registrar pago
-                        </button>
+                    {confirmCobroTotal ? (
+                        <div className="p-2.5 rounded-md bg-emerald-50 border border-emerald-200 space-y-2 animate-fadeIn">
+                            <div className="text-[11px] text-emerald-800">
+                                ¿Registrar cobro total de <strong className="font-mono">{formatSoles(cuenta.saldoPendiente)}</strong>?
+                            </div>
+                            <div className="flex gap-1.5">
+                                <button
+                                    type="button"
+                                    disabled={guardandoPago}
+                                    onClick={() => void registrarMonto(cuenta.saldoPendiente)}
+                                    className="flex-1 py-1 bg-emerald-600 text-white text-xs font-medium rounded-md hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+                                >
+                                    {guardandoPago ? '...' : 'Confirmar'}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={guardandoPago}
+                                    onClick={() => setConfirmCobroTotal(false)}
+                                    className="t-btn-ghost py-1 px-2 text-xs"
+                                >
+                                    No
+                                </button>
+                            </div>
+                        </div>
+                    ) : !formPagoAbierto ? (
+                        <div className="flex gap-1.5">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    idempotencyKeyRef.current = nuevaClavePago()
+                                    onError(null)
+                                    setConfirmCobroTotal(true)
+                                }}
+                                className="flex-1 py-1.5 inline-flex items-center justify-center gap-1
+                                 text-[11px] font-medium text-emerald-700
+                                 border border-emerald-200 rounded-md bg-emerald-50/70
+                                 hover:bg-emerald-100/80 transition-colors"
+                            >
+                                <IconCheck className="w-3 h-3" />
+                                Cobrar todo
+                            </button>
+                            <button
+                                type="button"
+                                onClick={abrirFormulario}
+                                className="flex-1 py-1.5 inline-flex items-center justify-center gap-1
+                                 text-[11px] font-medium text-brand
+                                 border border-brand/25 rounded-md bg-white
+                                 hover:bg-brand-soft transition-colors"
+                            >
+                                <IconPlus className="w-3 h-3" />
+                                Abono
+                            </button>
+                        </div>
                     ) : (
                         <form noValidate onSubmit={e => void handleRegistrarPago(e)} className="space-y-2 pt-1">
                             <div>
@@ -208,8 +256,8 @@ export function PanelPagosReserva({
                                         idempotencyKeyRef.current = nuevaClavePago()
                                         setRefPago(e.target.value)
                                     }}
-                                    placeholder="Referencia / N° operación (opcional)"
-                                    aria-label="Referencia o número de operación"
+                                    placeholder="Referencia / nota (opcional)"
+                                    aria-label="Referencia o nota del pago"
                                     className="t-input py-1 px-2 text-xs"
                                 />
                             </div>

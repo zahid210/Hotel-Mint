@@ -39,6 +39,7 @@ public class AuditoriaService {
             ),
             "CAJA", List.of(
                     "registro_pago", "crear_pedido", "cambio_estado_pedido",
+                    "extender_reserva", "cambiar_habitacion",
                     "actualizar_tipo_habitacion", "actualizar_habitacion"
             ),
             "CANCELACIONES", List.of(

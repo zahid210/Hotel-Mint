@@ -15,8 +15,14 @@ public record PedidoRequestDTO(
         List<@Valid ItemPedido> items,
 
         @Size(max = 255, message = "Las notas no pueden exceder 255 caracteres")
-        String notas
+        String notas,
+
+        Boolean entregarInmediatamente
 ) {
+    public PedidoRequestDTO(UUID reservaId, List<ItemPedido> items, String notas) {
+        this(reservaId, items, notas, false);
+    }
+
     public record ItemPedido(
             @NotNull(message = "El producto es obligatorio")
             Integer menuItemId,

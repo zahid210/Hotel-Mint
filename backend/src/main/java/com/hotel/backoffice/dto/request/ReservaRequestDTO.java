@@ -37,11 +37,8 @@ public record ReservaRequestDTO(
         @NotNull(message = "La fecha de salida es obligatoria")
         LocalDate fechaSalida,
 
-        // ── Horas acordadas — vienen del formulario ──────────────
-        // Si el recepcionista no las especifica, el servicio aplica
-        // los defaults del hotel (15:00 entrada / 12:00 salida)
-        LocalTime horaEntradaAcordada,    // nullable → default 15:00
-        LocalTime horaSalidaAcordada,     // nullable → default 12:00
+        LocalTime horaEntradaAcordada,
+        LocalTime horaSalidaAcordada,
 
         @NotNull(message = "El número de huéspedes es obligatorio")
         @Min(value = 1,  message = "Debe haber al menos 1 huésped")
@@ -49,5 +46,29 @@ public record ReservaRequestDTO(
         Short numHuespedes,
 
         @Size(max = 255, message = "Las notas no pueden exceder 255 caracteres")
-        String notas
-) {}
+        String notas,
+
+        @Size(max = 20, message = "El teléfono no puede exceder 20 caracteres")
+        @Pattern(regexp = "^$|^[0-9+\\s()-]{6,20}$",
+                 message = "El teléfono debe contener entre 6 y 20 dígitos o caracteres válidos")
+        String telefonoHuesped,
+
+        Boolean checkInInmediato
+) {
+    public ReservaRequestDTO(
+            Integer habitacionId,
+            String nombreHuesped,
+            String apellidoHuesped,
+            String tipoDocumento,
+            String nroDocumento,
+            LocalDate fechaEntrada,
+            LocalDate fechaSalida,
+            LocalTime horaEntradaAcordada,
+            LocalTime horaSalidaAcordada,
+            Short numHuespedes,
+            String notas) {
+        this(habitacionId, nombreHuesped, apellidoHuesped, tipoDocumento, nroDocumento,
+                fechaEntrada, fechaSalida, horaEntradaAcordada, horaSalidaAcordada,
+                numHuespedes, notas, null, false);
+    }
+}

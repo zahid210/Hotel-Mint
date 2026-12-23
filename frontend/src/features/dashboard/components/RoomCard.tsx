@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { capitalizar } from '@/lib/format'
 import { ESTADO_HAB_CFG } from '@/lib/estadoHabitacion'
 import { HabitacionConReserva } from '../hooks/useDashboard'
 import { IconCheck, IconAlertTriangle } from '@/components/Icons'
@@ -10,11 +9,12 @@ interface Props {
     hoy:            string
     onClick:        (id: number) => void
     onMarcarLista?: (id: number) => void
+    puedeReservarLibre?: boolean
 }
 
 export const RoomCard = memo(function RoomCard({
-                                                     habitacion, seleccionada, hoy, onClick, onMarcarLista
-                                                 }: Props) {
+    habitacion, seleccionada, hoy, onClick, onMarcarLista, puedeReservarLibre = false,
+}: Props) {
     const cfg = ESTADO_HAB_CFG[habitacion.estado] ?? ESTADO_HAB_CFG.LIBRE
     const res = habitacion.reservaActiva
 
@@ -28,14 +28,15 @@ export const RoomCard = memo(function RoomCard({
         res?.fechaSalida === hoy &&
         !habitacion.excedida
 
-    const esClickable = !!res
+    const esLibreParaReservar = !res && habitacion.estado === 'LIBRE' && puedeReservarLibre
+    const esClickable = !!res || esLibreParaReservar
     const esAccionLista =
         habitacion.estado === 'LIMPIEZA' && !!onMarcarLista
 
     const bgFinal     = habitacion.excedida ? 'bg-amber-50/80'   : cfg.bg
-    const dotFinal    = habitacion.excedida ? 'bg-amber-500'      : cfg.dot
-    const textFinal   = habitacion.excedida ? 'text-amber-700'    : cfg.text
-    const labelFinal  = habitacion.excedida ? 'Excedida'          : cfg.label
+    const dotFinal    = habitacion.excedida ? 'bg-amber-500'     : cfg.dot
+    const textFinal   = habitacion.excedida ? 'text-amber-700'   : cfg.text
+    const labelFinal  = habitacion.excedida ? 'Excedida'         : cfg.label
 
     const bordeEstado = habitacion.excedida
         ? 'border-amber-300/60'
@@ -62,7 +63,6 @@ export const RoomCard = memo(function RoomCard({
 
     const contenido = (
         <>
-            {/* Franja superior según estado */}
             {habitacion.excedida && (
                 <div className="absolute top-0 inset-x-0 h-[3px] bg-amber-400" />
             )}
@@ -74,8 +74,7 @@ export const RoomCard = memo(function RoomCard({
             )}
 
             {seleccionada && (
-                <span className="absolute top-2 right-2 w-2 h-2
-                         t-dot bg-apple animate-pulse" />
+                <span className="absolute top-2 right-2 w-2 h-2 t-dot bg-apple animate-pulse" />
             )}
 
             <div className="font-semibold text-[15px] leading-none text-ink tracking-tight">
@@ -83,19 +82,17 @@ export const RoomCard = memo(function RoomCard({
             </div>
 
             <div className="text-[11px] text-gray-400 mt-1 leading-none truncate">
-                {capitalizar(habitacion.tipo)}
-                {' · '}S/{habitacion.precioNoche}
+                {habitacion.tipo} · S/{habitacion.precioNoche}
             </div>
 
             <div className={`inline-flex items-start gap-1.5 mt-2
                         text-[11px] font-medium leading-tight ${textFinal}`}>
-        <span className={`w-1.5 h-1.5 t-dot flex-shrink-0
-                          mt-0.5 ${dotFinal}`} />
+                <span className={`w-1.5 h-1.5 t-dot flex-shrink-0 mt-0.5 ${dotFinal}`} />
                 <span className="break-words">
-          {pendienteCheckIn && !habitacion.excedida
-              ? 'Entrada hoy'
-              : labelFinal}
-        </span>
+                    {pendienteCheckIn && !habitacion.excedida
+                        ? 'Entrada hoy'
+                        : labelFinal}
+                </span>
             </div>
 
             {res && (
@@ -165,7 +162,12 @@ export const RoomCard = memo(function RoomCard({
             type="button"
             onClick={() => onClick(habitacion.id)}
             disabled={!esClickable}
-            aria-label={`Habitación ${habitacion.numero} ${labelFinal}`}
+            title={esLibreParaReservar ? `Reservar o dar entrada en hab. ${habitacion.numero}` : undefined}
+            aria-label={
+                esLibreParaReservar
+                    ? `Habitación ${habitacion.numero} libre — clic para reservar`
+                    : `Habitación ${habitacion.numero} ${labelFinal}`
+            }
             className={estilos}
         >
             {contenido}

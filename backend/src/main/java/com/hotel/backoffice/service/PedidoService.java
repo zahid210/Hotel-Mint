@@ -123,7 +123,11 @@ public class PedidoService {
     }
 
     // ── Crear pedido ─────────────────────────────────────────
-    @CacheEvict(value = CacheConfig.CACHE_PEDIDOS_STATS, allEntries = true)
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CACHE_PEDIDOS_STATS, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_MENU, allEntries = true)
+    })
     public PedidoResponseDTO crear(PedidoRequestDTO dto) {
         // Lock pesimista sobre la reserva: impide carrera con check-out o cancelación simultáneos.
         Reserva reserva = reservaRepo.findWithLockById(dto.reservaId())
@@ -160,18 +164,24 @@ public class PedidoService {
             }
         }
 
-        // 2. Cargar todos los productos en una sola consulta SQL (sin N+1)
-        Map<Integer, MenuItem> productos = menuRepo.findAllById(porProducto.keySet()).stream()
+        boolean entregarAhora = Boolean.TRUE.equals(dto.entregarInmediatamente());
+
+        // 2. Cargar todos los productos en una sola consulta SQL (con lock pesimista si se descuenta stock ahora)
+        List<MenuItem> listaProductos = entregarAhora
+                ? menuRepo.findWithLockByIdIn(porProducto.keySet())
+                : menuRepo.findAllById(porProducto.keySet());
+        Map<Integer, MenuItem> productos = listaProductos.stream()
                 .collect(Collectors.toMap(MenuItem::getId, Function.identity()));
 
         Pedido nuevo = Pedido.builder()
                 .reserva(reserva)
                 .usuario(usuarioActual())
-                .estado(EstadoPedido.PENDIENTE)
+                .estado(entregarAhora ? EstadoPedido.ENTREGADO : EstadoPedido.PENDIENTE)
                 .notas(dto.notas() != null && !dto.notas().isBlank() ? dto.notas().trim() : null)
                 .build();
 
         BigDecimal total = BigDecimal.ZERO;
+        List<MenuItem> modificados = new ArrayList<>();
         for (PedidoRequestDTO.ItemPedido item : porProducto.values()) {
             MenuItem producto = productos.get(item.menuItemId());
             if (producto == null) {
@@ -188,6 +198,15 @@ public class PedidoService {
                                 + "' (disponible: " + producto.getStock() + ").");
             }
 
+            if (entregarAhora && producto.getStock() != null) {
+                int nuevoStock = producto.getStock() - item.cantidad();
+                producto.setStock(nuevoStock);
+                if (nuevoStock == 0) {
+                    producto.setDisponible(false);
+                }
+                modificados.add(producto);
+            }
+
             PedidoItem pi = PedidoItem.builder()
                     .pedido(nuevo)
                     .menuItem(producto)
@@ -201,9 +220,19 @@ public class PedidoService {
         }
         nuevo.setTotal(total.setScale(2, RoundingMode.HALF_UP));
 
+        if (!modificados.isEmpty()) {
+            menuRepo.saveAll(modificados);
+        }
+        if (entregarAhora) {
+            BigDecimal actualCon = reserva.getTotalConsumo() != null
+                    ? reserva.getTotalConsumo() : BigDecimal.ZERO;
+            reserva.setTotalConsumo(actualCon.add(nuevo.getTotal()).setScale(2, RoundingMode.HALF_UP));
+        }
+
         Pedido guardado = pedidoRepo.save(nuevo);
         auditoriaService.registrar("CREAR_PEDIDO", "Pedido", guardado.getId(),
-                "Pedido registrado para hab. " + reserva.getHabitacion().getNumero()
+                "Pedido registrado" + (entregarAhora ? " y entregado" : "")
+                        + " para hab. " + reserva.getHabitacion().getNumero()
                         + " por S/ " + guardado.getTotal());
         return PedidoResponseDTO.from(guardado);
     }

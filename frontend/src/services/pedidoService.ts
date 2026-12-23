@@ -45,9 +45,10 @@ export interface ItemPedido {
 }
 
 export interface PedidoForm {
-    reservaId: string
-    items:     ItemPedido[]
-    notas:     string
+    reservaId:               string
+    items:                   ItemPedido[]
+    notas:                   string
+    entregarInmediatamente?: boolean
 }
 
 export const LABEL_ESTADO: Record<Pedido['estado'], string> = {

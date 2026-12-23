@@ -1,16 +1,23 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { formatFecha, formatSoles, capitalizar } from '@/lib/format'
+import { formatFecha, formatSoles } from '@/lib/format'
 import { useIsDesktop } from '@/lib/useIsDesktop'
 import { ESTADO_CFG } from '@/lib/estadoReserva'
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
-import { reservaService, type Reserva, type ReservaStats } from '@/services/reservaService'
+import {
+    reservaService,
+    type Reserva,
+    type ReservaStats,
+    type FiltroFechaReserva,
+    type ExtenderReservaPayload,
+    type CambiarHabitacionPayload,
+} from '@/services/reservaService'
 import { getServerTime } from '@/services/api'
 import { ReservaDetailPanel } from './components/ReservaDetailPanel'
 import { BottomSheet } from '@/components/BottomSheet'
 import { ToolbarActions, ErrorBanner } from '@/components/ui'
 import { IconCalendar } from '@/components/Icons'
 
-type FiltroTab = 'TODAS' | 'ACTIVAS' | 'HISTORIAL'
+type FiltroTab = 'TODAS' | 'ACTIVAS' | 'ENTRADAS_HOY' | 'SALIDAS_HOY' | 'HISTORIAL'
 
 const PAGE_SIZE = 20
 
@@ -19,13 +26,21 @@ const STATS_VACIAS: ReservaStats = {
 }
 
 const ESTADOS_POR_FILTRO: Record<FiltroTab, Array<Reserva['estado']> | undefined> = {
-    TODAS:     undefined,
-    ACTIVAS:   ['CONFIRMADA', 'CHECKIN'],
-    HISTORIAL: ['CHECKOUT', 'CANCELADA'],
+    TODAS:        undefined,
+    ACTIVAS:      ['CONFIRMADA', 'CHECKIN'],
+    ENTRADAS_HOY: ['CONFIRMADA'],
+    SALIDAS_HOY:  ['CHECKIN'],
+    HISTORIAL:    ['CHECKOUT', 'CANCELADA'],
+}
+
+const FECHA_POR_FILTRO: Partial<Record<FiltroTab, FiltroFechaReserva>> = {
+    ENTRADAS_HOY: 'ENTRADAS_HOY',
+    SALIDAS_HOY:  'SALIDAS_HOY',
 }
 
 interface Props {
     onNuevaReserva: () => void
+    onNuevoPedido?: (reserva: Reserva) => void
     onMensaje: (texto: string) => void
     refreshSignal?: number
     activa?: boolean
@@ -33,6 +48,7 @@ interface Props {
 
 export const ReservasPage = memo(function ReservasPage({
     onNuevaReserva,
+    onNuevoPedido,
     onMensaje,
     refreshSignal = 0,
     activa = true,
@@ -98,9 +114,10 @@ export const ReservasPage = memo(function ReservasPage({
             const [pagina] = await Promise.all([
                 reservaService.listarPaginado({
                     page,
-                    size:    PAGE_SIZE,
-                    estados: ESTADOS_POR_FILTRO[filtro],
-                    q:       busquedaAplicada,
+                    size:        PAGE_SIZE,
+                    estados:     ESTADOS_POR_FILTRO[filtro],
+                    filtroFecha: FECHA_POR_FILTRO[filtro],
+                    q:           busquedaAplicada,
                 }),
                 incluirStats ? cargarStatsYTiempo() : Promise.resolve(),
             ])
@@ -123,7 +140,6 @@ export const ReservasPage = memo(function ReservasPage({
         }
     }, [page, filtro, busquedaAplicada, cargarStatsYTiempo])
 
-    // Carga inicial de estadísticas y fecha una sola vez (no se repite al buscar ni paginar)
     useEffect(() => { void cargarStatsYTiempo() }, [cargarStatsYTiempo])
 
     useEffect(() => { void cargar(false, false) }, [cargar])
@@ -178,20 +194,30 @@ export const ReservasPage = memo(function ReservasPage({
         return actualizada
     }, [ejecutarAccion, onMensaje])
 
+    const handleExtender = useCallback(async (id: string, payload: ExtenderReservaPayload) => {
+        const actualizada = await ejecutarAccion(id, () => reservaService.extender(id, payload))
+        onMensaje(`Estancia extendida · Hab. ${actualizada.habitacionNumero}`)
+        return actualizada
+    }, [ejecutarAccion, onMensaje])
+
+    const handleCambiarHabitacion = useCallback(async (id: string, payload: CambiarHabitacionPayload) => {
+        const actualizada = await ejecutarAccion(id, () => reservaService.cambiarHabitacion(id, payload))
+        onMensaje(`Huésped trasladado a Hab. ${actualizada.habitacionNumero}`)
+        return actualizada
+    }, [ejecutarAccion, onMensaje])
+
     return (
         <div className="flex gap-5 h-full min-h-0">
             <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 gap-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
                     {[
-                        { label: 'Total',      value: stats.total,      color: 'text-ink'         },
-                        { label: 'Activas',    value: stats.activas,    color: 'text-violet-600'  },
-                        { label: 'En hotel',   value: stats.checkin,    color: 'text-rose-600'    },
-                        { label: 'Canceladas', value: stats.canceladas, color: 'text-gray-400'    },
+                        { label: 'Total',      value: stats.total,      color: 'text-ink'        },
+                        { label: 'Activas',    value: stats.activas,    color: 'text-violet-600' },
+                        { label: 'En hotel',   value: stats.checkin,    color: 'text-rose-600'   },
+                        { label: 'Canceladas', value: stats.canceladas, color: 'text-gray-400'   },
                     ].map((s, i) => (
                         <div key={i} className="t-card p-3.5">
-                            <div className="t-label mb-1">
-                                {s.label}
-                            </div>
+                            <div className="t-label mb-1">{s.label}</div>
                             <div className={`text-[20px] font-semibold font-mono tracking-tight ${s.color}`}>
                                 {s.value}
                             </div>
@@ -202,9 +228,11 @@ export const ReservasPage = memo(function ReservasPage({
                 <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
                     <div className="t-seg">
                         {([
-                            { id: 'TODAS',     label: 'Todas'     },
-                            { id: 'ACTIVAS',   label: `Activas (${stats.activas})` },
-                            { id: 'HISTORIAL', label: 'Historial' },
+                            { id: 'TODAS',        label: 'Todas'        },
+                            { id: 'ACTIVAS',      label: `Activas (${stats.activas})` },
+                            { id: 'ENTRADAS_HOY', label: 'Entradas hoy' },
+                            { id: 'SALIDAS_HOY',  label: 'Salidas hoy'  },
+                            { id: 'HISTORIAL',    label: 'Historial'    },
                         ] as { id: FiltroTab; label: string }[]).map(t => (
                             <button
                                 key={t.id}
@@ -221,9 +249,9 @@ export const ReservasPage = memo(function ReservasPage({
                         type="text"
                         value={busqueda}
                         onChange={e => setBusqueda(e.target.value)}
-                        placeholder="Buscar por huésped, habitación..."
+                        placeholder="Buscar por huésped, documento, teléfono o hab..."
                         aria-label="Buscar reservas"
-                        className="t-input flex-1 min-w-40"
+                        className="t-input flex-1 min-w-44"
                     />
 
                     <ToolbarActions
@@ -263,7 +291,7 @@ export const ReservasPage = memo(function ReservasPage({
                             <thead className="sticky top-0 z-10">
                                 <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
                                     {['Hab.', 'Tipo', 'Huésped', 'Documento',
-                                        'Entrada', 'Salida', 'Noches', 'Total', 'Estado']
+                                        'Entrada', 'Salida', 'Total', 'Saldo', 'Estado']
                                         .map((col, i) => (
                                             <th key={i} className="t-th">{col}</th>
                                         ))}
@@ -272,13 +300,14 @@ export const ReservasPage = memo(function ReservasPage({
                             <tbody className="divide-y divide-gray-100/80">
                                 {reservas.map((r) => {
                                     const cfg = ESTADO_CFG[r.estado] ?? ESTADO_CFG.CONFIRMADA
-                                    const activa = seleccionadaId === r.id
+                                    const esActiva = seleccionadaId === r.id
+                                    const saldo = Number(r.saldoPendiente ?? 0)
 
                                     return (
                                         <tr
                                             key={r.id}
                                             tabIndex={0}
-                                            aria-selected={activa}
+                                            aria-selected={esActiva}
                                             onClick={() => setSeleccionadaId(prev => prev === r.id ? null : r.id)}
                                             onKeyDown={e => {
                                                 if (e.key === 'Enter' || e.key === ' ') {
@@ -287,7 +316,7 @@ export const ReservasPage = memo(function ReservasPage({
                                                 }
                                             }}
                                             className={`cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand ${
-                                                activa
+                                                esActiva
                                                     ? 'bg-brand-soft/60'
                                                     : 'bg-white hover:bg-gray-50/80'
                                             }`}
@@ -295,8 +324,8 @@ export const ReservasPage = memo(function ReservasPage({
                                             <td className="t-td font-mono font-semibold text-ink">
                                                 {r.habitacionNumero}
                                             </td>
-                                            <td className="t-td text-gray-400 capitalize">
-                                                {capitalizar(r.tipoHabitacion)}
+                                            <td className="t-td text-gray-400">
+                                                {r.tipoHabitacion}
                                             </td>
                                             <td className="t-td font-medium whitespace-nowrap text-ink">
                                                 {r.nombreHuesped} {r.apellidoHuesped}
@@ -310,11 +339,21 @@ export const ReservasPage = memo(function ReservasPage({
                                             <td className="t-td whitespace-nowrap text-gray-600">
                                                 {formatFecha(r.fechaSalida)}
                                             </td>
-                                            <td className="t-td font-mono text-center text-gray-600">
-                                                {r.noches}
-                                            </td>
                                             <td className="t-td font-mono whitespace-nowrap text-ink font-medium">
                                                 {formatSoles(r.totalEstancia)}
+                                            </td>
+                                            <td className="t-td font-mono whitespace-nowrap">
+                                                {r.estado === 'CANCELADA' ? (
+                                                    <span className="text-gray-300">—</span>
+                                                ) : saldo > 0 ? (
+                                                    <span className="text-amber-600 font-semibold">
+                                                        {formatSoles(saldo)}
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[11px] font-sans font-medium text-emerald-600">
+                                                        Pagado
+                                                    </span>
+                                                )}
                                             </td>
                                             <td className="t-td">
                                                 <span className={`t-badge ${cfg.cls}`}>
@@ -366,6 +405,9 @@ export const ReservasPage = memo(function ReservasPage({
                             onCheckIn={handleCheckIn}
                             onCheckOut={handleCheckOut}
                             onCancelar={handleCancelar}
+                            onExtender={handleExtender}
+                            onCambiarHabitacion={handleCambiarHabitacion}
+                            onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
                         />
                     </div>
@@ -382,6 +424,9 @@ export const ReservasPage = memo(function ReservasPage({
                             onCheckIn={handleCheckIn}
                             onCheckOut={handleCheckOut}
                             onCancelar={handleCancelar}
+                            onExtender={handleExtender}
+                            onCambiarHabitacion={handleCambiarHabitacion}
+                            onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
                         />
                     </BottomSheet>

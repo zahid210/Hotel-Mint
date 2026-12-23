@@ -8,11 +8,14 @@ export interface ReservaStats {
     canceladas: number
 }
 
+export type FiltroFechaReserva = 'ENTRADAS_HOY' | 'SALIDAS_HOY'
+
 export interface ReservaListadoParams {
-    page?:    number
-    size?:    number
-    estados?: Array<Reserva['estado']>
-    q?:       string
+    page?:        number
+    size?:        number
+    estados?:     Array<Reserva['estado']>
+    filtroFecha?: FiltroFechaReserva
+    q?:           string
 }
 
 export interface Reserva {
@@ -25,6 +28,7 @@ export interface Reserva {
     nombreHuesped:    string
     apellidoHuesped:  string
     nroDocumento:     string
+    telefonoHuesped:  string | null
     fechaEntrada:     string
     fechaSalida:      string
     numHuespedes:     number
@@ -32,22 +36,18 @@ export interface Reserva {
     notas:            string | null
     createdAt:        string
 
-    // ── Nivel 1: horas acordadas ────────────────────────────
-    horaEntradaAcordada: string | null   // "15:00:00"
-    horaSalidaAcordada:  string | null   // "12:00:00"
+    horaEntradaAcordada: string | null
+    horaSalidaAcordada:  string | null
+    checkinReal:         string | null
+    checkoutReal:        string | null
+    horasExtra:          number
+    cargoHorasExtra:     number
 
-    // ── Nivel 1: timestamps reales ──────────────────────────
-    checkinReal:  string | null          // "2026-03-16T14:32:00"
-    checkoutReal: string | null          // "2026-03-16T11:45:00"
-
-    // ── Nivel 2: late checkout ──────────────────────────────
-    horasExtra:      number              // 0 si salió a tiempo
-    cargoHorasExtra: number              // 0.00 si sin cargo
-
-    // ── Totales calculados por el backend ───────────────────
     noches:         number
     totalEstancia:  number
-    totalConsumo:   number   // pedidos de servicio de habitación
+    totalConsumo:   number
+    totalPagado:    number
+    saldoPendiente: number
 }
 
 export interface NuevaReservaForm {
@@ -56,27 +56,39 @@ export interface NuevaReservaForm {
     apellidoHuesped:     string
     tipoDocumento:       string
     nroDocumento:        string
+    telefonoHuesped?:    string
     fechaEntrada:        string
     fechaSalida:         string
-    horaEntradaAcordada: string    // "15:00"
-    horaSalidaAcordada:  string    // "12:00"
+    horaEntradaAcordada: string
+    horaSalidaAcordada:  string
     numHuespedes:        number
     notas?:              string
+    checkInInmediato?:   boolean
+}
+
+export interface ExtenderReservaPayload {
+    nuevaFechaSalida: string
+    nuevaHoraSalida?: string
+}
+
+export interface CambiarHabitacionPayload {
+    nuevaHabitacionId: number
+    actualizarTarifa:  boolean
 }
 
 // ── Servicio ─────────────────────────────────────────────────
 export const reservaService = {
-    /** Reservas en hotel + confirmadas vigentes (tablero, sin histórico). */
     listarActivas: () =>
         api.get<Reserva[]>('/reservas/activas').then(r => r.data),
 
     listarPaginado: (params: ReservaListadoParams = {}) =>
         api.get<Pagina<Reserva>>('/reservas', {
             params: {
-                page:    params.page ?? 0,
-                size:    params.size ?? 20,
-                estados: params.estados?.join(','),
-                q:       params.q?.trim() || undefined,
+                page:        params.page ?? 0,
+                size:        params.size ?? 20,
+                estados:     params.estados?.join(','),
+                filtroFecha: params.filtroFecha || undefined,
+                q:           params.q?.trim() || undefined,
             },
         }).then(r => r.data),
 
@@ -95,6 +107,12 @@ export const reservaService = {
 
     checkOut: (id: string) =>
         api.patch<Reserva>(`/reservas/${id}/checkout`).then(r => r.data),
+
+    extender: (id: string, data: ExtenderReservaPayload) =>
+        api.patch<Reserva>(`/reservas/${id}/extender`, data).then(r => r.data),
+
+    cambiarHabitacion: (id: string, data: CambiarHabitacionPayload) =>
+        api.patch<Reserva>(`/reservas/${id}/cambiar-habitacion`, data).then(r => r.data),
 
     cancelar: (id: string) =>
         api.patch<Reserva>(`/reservas/${id}/cancelar`).then(r => r.data),

@@ -75,3 +75,16 @@ export function validarDocumento(tipo: TipoDocumento, valor: string): string | n
     if (!cfg.regex.test(limpio)) return cfg.mensaje
     return null
 }
+
+export function sanitizarTelefono(valor: string): string {
+    return valor.replace(/[^0-9+\s()-]/g, '').slice(0, 20)
+}
+
+export function validarTelefonoOpcional(valor: string): string | null {
+    const limpio = valor.trim()
+    if (!limpio) return null
+    if (!/^[0-9+\s()-]{6,20}$/.test(limpio)) {
+        return 'Ingresa un teléfono válido (6 a 20 dígitos)'
+    }
+    return null
+}

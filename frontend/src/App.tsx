@@ -6,6 +6,7 @@ import { useThemeStore, aplicarTema, esOscuro } from '@/store/useThemeStore'
 import { PrivateRoute } from '@/components/PrivateRoute'
 import { Modal } from '@/components/Modal'
 import { type Pagina, leerPaginaDeUbicacion, rutaDePagina } from '@/lib/rutas'
+import type { Reserva } from '@/services/reservaService'
 import {
     IconDashboard, IconCalendar, IconSparkles, IconBell,
     IconBarChart, IconBed, IconStore, IconUsers, IconShieldCheck,
@@ -19,6 +20,9 @@ const ReservasPage = lazy(() =>
 )
 const NuevaReservaForm = lazy(() =>
     import('@/features/reservas/NuevaReservaForm').then(m => ({ default: m.NuevaReservaForm }))
+)
+const NuevoPedidoModal = lazy(() =>
+    import('@/features/pedidos/components/NuevoPedidoModal').then(m => ({ default: m.NuevoPedidoModal }))
 )
 
 const LimpiezaPage = lazy(() =>
@@ -94,6 +98,9 @@ export default function App() {
   const [pagina,          setPagina]          = useState<Pagina>(leerPaginaDeRuta)
   const [visitadas,       setVisitadas]       = useState<Set<Pagina>>(() => new Set([leerPaginaDeRuta()]))
   const [modalAbierto,    setModalAbierto]    = useState(false)
+  const [habInicialRes,   setHabInicialRes]   = useState<number | null>(null)
+  const [walkInInicial,   setWalkInInicial]   = useState(false)
+  const [pedidoReserva,   setPedidoReserva]   = useState<Reserva | null>(null)
   const [mensaje,         setMensaje]         = useState<string | null>(null)
   const [sidebarAbierto,  setSidebarAbierto]  = useState(false)
   const [versionReservas, setVersionReservas] = useState(0)
@@ -130,8 +137,19 @@ export default function App() {
     if (timerToast.current !== undefined) window.clearTimeout(timerToast.current)
   }, [])
 
-  const abrirModal = useCallback(() => setModalAbierto(true), [])
-  const cerrarModal = useCallback(() => setModalAbierto(false), [])
+  const abrirModal = useCallback((habitacionId?: number, walkIn = false) => {
+    setHabInicialRes(typeof habitacionId === 'number' ? habitacionId : null)
+    setWalkInInicial(Boolean(walkIn))
+    setModalAbierto(true)
+  }, [])
+  const cerrarModal = useCallback(() => {
+    setModalAbierto(false)
+    setHabInicialRes(null)
+    setWalkInInicial(false)
+  }, [])
+  const abrirPedidoParaReserva = useCallback((reserva: Reserva) => {
+    setPedidoReserva(reserva)
+  }, [])
   const notificarCambioReservas = useCallback(() => setVersionReservas(v => v + 1), [])
   const onLoginExitoso = useCallback(() => mostrarMensaje('Sesión iniciada'), [mostrarMensaje])
 
@@ -143,6 +161,7 @@ export default function App() {
     } finally {
       setVisitadas(new Set())
       setModalAbierto(false)
+      setPedidoReserva(null)
       setSidebarAbierto(false)
       setMensaje(null)
       if (window.location.pathname !== '/' || window.location.hash) {
@@ -383,6 +402,7 @@ export default function App() {
                     <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
                       <DashboardPage
                           onNuevaReserva={abrirModal}
+                          onNuevoPedido={abrirPedidoParaReserva}
                           onMensaje={mostrarMensaje}
                           refreshSignal={versionReservas}
                           activa={paginaEfectiva === 'dashboard'}
@@ -405,7 +425,8 @@ export default function App() {
                   <div className={paginaEfectiva === 'reservas' ? 'h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando reservas..." />}>
                       <ReservasPage
-                          onNuevaReserva={abrirModal}
+                          onNuevaReserva={() => abrirModal()}
+                          onNuevoPedido={abrirPedidoParaReserva}
                           onMensaje={mostrarMensaje}
                           refreshSignal={versionReservas}
                           activa={paginaEfectiva === 'reservas'}
@@ -418,6 +439,8 @@ export default function App() {
                     <Suspense fallback={<Fallback texto="Cargando pedidos..." />}>
                       <PedidosPage
                           onMensaje={mostrarMensaje}
+                          onCambio={notificarCambioReservas}
+                          refreshSignal={versionReservas}
                           activa={paginaEfectiva === 'pedidos'}
                       />
                     </Suspense>
@@ -475,19 +498,47 @@ export default function App() {
           {esRecepcionista && (
               <Modal
                   abierto={modalAbierto}
-                  titulo="Nueva reserva"
+                  titulo={walkInInicial ? 'Nueva reserva / Entrada rápida' : 'Nueva reserva'}
                   onCerrar={cerrarModal}
               >
                 <Suspense fallback={<Fallback texto="Cargando formulario..." />}>
-                  <NuevaReservaForm
-                      onSuccess={() => {
-                        setModalAbierto(false)
-                        setVersionReservas(v => v + 1)
-                        mostrarMensaje('Reserva confirmada correctamente')
-                      }}
-                  />
+                  {modalAbierto && (
+                      <NuevaReservaForm
+                          habitacionInicialId={habInicialRes}
+                          walkInInicial={walkInInicial}
+                          onSuccess={(creada) => {
+                            cerrarModal()
+                            setVersionReservas(v => v + 1)
+                            mostrarMensaje(
+                                creada?.estado === 'CHECKIN'
+                                    ? `Entrada registrada en Hab. ${creada.habitacionNumero}`
+                                    : 'Reserva confirmada correctamente'
+                            )
+                          }}
+                      />
+                  )}
                 </Suspense>
               </Modal>
+          )}
+
+          {/* ── Modal rápido Nuevo Pedido desde panel de habitación ── */}
+          {esRecepcionista && pedidoReserva && (
+              <Suspense fallback={null}>
+                <NuevoPedidoModal
+                    abierto={pedidoReserva !== null}
+                    reservaInicial={pedidoReserva}
+                    onCerrar={() => setPedidoReserva(null)}
+                    onCreado={(creado) => {
+                      setPedidoReserva(null)
+                      setVersionReservas(v => v + 1)
+                      mostrarMensaje(
+                          creado.estado === 'ENTREGADO'
+                              ? `Pedido entregado en Hab. ${creado.habitacionNumero} — sumado al consumo`
+                              : `Pedido registrado para Hab. ${creado.habitacionNumero}`
+                      )
+                    }}
+                />
+              </Suspense>
           )}
 
           {/* ── Toast accesible ───────────────────────────────── */}

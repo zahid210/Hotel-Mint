@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { capitalizar, formatFecha } from '@/lib/format'
+import { formatFecha, normalizarTexto } from '@/lib/format'
 import { ESTADO_HAB_CFG } from '@/lib/estadoHabitacion'
 import { useAuthStore } from '@/store/useAuthStore'
 import {
@@ -8,7 +8,7 @@ import {
     type HabitacionOperacion,
     type EstadoHabitacion,
 } from '@/services/habitacionService'
-import { ToolbarActions, ErrorBanner } from '@/components/ui'
+import { ToolbarActions, ErrorBanner, ConfirmModal } from '@/components/ui'
 import { IconCheck, IconArrowRight, IconAlertTriangle, IconSparkles } from '@/components/Icons'
 
 type Filtro = 'TODAS' | 'LIMPIEZA' | 'URGENTES' | 'SALIDAS_HOY' | 'MANTENIMIENTO' | 'LIBRE' | 'OCUPADA'
@@ -33,6 +33,9 @@ export const LimpiezaPage = memo(function LimpiezaPage({
     const [error,          setError]          = useState<string | null>(null)
     const [procesandoId,   setProcesandoId]   = useState<number | null>(null)
     const [filtro,         setFiltro]         = useState<Filtro>('LIMPIEZA')
+    const [busqueda,       setBusqueda]       = useState('')
+    const [filtroPiso,     setFiltroPiso]     = useState<number | 'TODOS'>('TODOS')
+    const [habAMantener,   setHabAMantener]   = useState<HabitacionOperacion | null>(null)
 
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
@@ -98,6 +101,10 @@ export const LimpiezaPage = memo(function LimpiezaPage({
         ocupada:       habitaciones.filter(h => h.estado === 'OCUPADA').length,
     }), [habitaciones])
 
+    const todosLosPisos = useMemo(() =>
+        Array.from(new Set(habitaciones.map(h => h.piso))).sort((a, b) => a - b),
+    [habitaciones])
+
     const filtradas = useMemo(() => {
         const ORDEN_PRIORIDAD: Record<HabitacionOperacion['prioridad'], number> = {
             URGENTE: 0,
@@ -105,6 +112,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
             NORMAL: 2,
             NINGUNA: 3,
         }
+        const q = normalizarTexto(busqueda).trim()
         const base = (() => {
             switch (filtro) {
                 case 'TODAS':         return habitaciones
@@ -115,12 +123,20 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                 case 'LIBRE':         return habitaciones.filter(h => h.estado === 'LIBRE')
                 case 'OCUPADA':       return habitaciones.filter(h => h.estado === 'OCUPADA')
             }
-        })()
+        })().filter(h => {
+            if (filtroPiso !== 'TODOS' && h.piso !== filtroPiso) return false
+            if (!q) return true
+            return (
+                normalizarTexto(h.numero).includes(q) ||
+                normalizarTexto(h.tipo).includes(q) ||
+                normalizarTexto(`piso ${h.piso}`).includes(q)
+            )
+        })
         return [...base].sort((a, b) =>
             ORDEN_PRIORIDAD[a.prioridad] - ORDEN_PRIORIDAD[b.prioridad]
             || a.numero.localeCompare(b.numero, 'es', { numeric: true })
         )
-    }, [habitaciones, filtro])
+    }, [habitaciones, filtro, busqueda, filtroPiso])
 
     const pisosConHabitaciones = useMemo(() =>
         Array.from(new Set(filtradas.map(h => h.piso))).sort((a, b) => a - b),
@@ -226,20 +242,28 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                         ))}
                     </div>
 
-                    <div className="hidden lg:flex items-center gap-3 text-[11px] text-gray-400 ml-1">
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-3 h-0.5 bg-violet-400 rounded-full" />
-                            Entrada hoy
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-3 h-0.5 bg-orange-400 rounded-full" />
-                            Sale hoy
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                            <span className="w-3 h-0.5 bg-apple rounded-full" />
-                            Marcar lista
-                        </span>
-                    </div>
+                    {todosLosPisos.length > 1 && (
+                        <select
+                            aria-label="Filtrar por piso"
+                            value={filtroPiso}
+                            onChange={e => setFiltroPiso(e.target.value === 'TODOS' ? 'TODOS' : Number(e.target.value))}
+                            className="t-input w-auto py-1 text-[12px]"
+                        >
+                            <option value="TODOS">Todos los pisos</option>
+                            {todosLosPisos.map(p => (
+                                <option key={p} value={p}>Piso {p}</option>
+                            ))}
+                        </select>
+                    )}
+
+                    <input
+                        type="text"
+                        value={busqueda}
+                        onChange={e => setBusqueda(e.target.value)}
+                        placeholder="Buscar habitación o tipo..."
+                        aria-label="Buscar habitaciones en limpieza"
+                        className="t-input flex-1 min-w-40"
+                    />
 
                     <div className="ml-auto flex gap-2">
                         <ToolbarActions
@@ -271,7 +295,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                             <div className="text-[13px]">No hay habitaciones en este estado</div>
                             <button
                                 type="button"
-                                onClick={() => setFiltro('TODAS')}
+                                onClick={() => { setFiltro('TODAS'); setBusqueda(''); setFiltroPiso('TODOS') }}
                                 className="text-apple text-[12px] font-medium hover:underline mt-1"
                             >
                                 Ver todas
@@ -304,6 +328,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                                 esSupervisor={esSupervisor}
                                                 procesando={procesandoId === hab.id}
                                                 onCambiarEstado={handleCambiarEstado}
+                                                onSolicitarMantenimiento={setHabAMantener}
                                             />
                                         ))}
                                     </div>
@@ -319,6 +344,28 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                     )}
                 </div>
             </div>
+
+            <ConfirmModal
+                abierto={habAMantener !== null}
+                titulo={habAMantener ? `Enviar Hab. ${habAMantener.numero} a mantenimiento` : 'Mantenimiento'}
+                mensaje={habAMantener
+                    ? `La habitación ${habAMantener.numero} quedará fuera de servicio y no podrá recibir reservas hasta volver a habilitarse.`
+                    : ''}
+                textoConfirmar="Sí, a mantenimiento"
+                peligro
+                procesando={habAMantener !== null && procesandoId === habAMantener.id}
+                onConfirmar={async () => {
+                    if (!habAMantener) return
+                    const objetivo = habAMantener
+                    setHabAMantener(null)
+                    await handleCambiarEstado(
+                        objetivo,
+                        'MANTENIMIENTO',
+                        `Hab. ${objetivo.numero} → Mantenimiento`
+                    )
+                }}
+                onCancelar={() => setHabAMantener(null)}
+            />
         </div>
     )
 })
@@ -332,6 +379,7 @@ interface CardProps {
         estado: EstadoHabitacion,
         mensaje: string
     ) => Promise<void>
+    onSolicitarMantenimiento: (hab: HabitacionOperacion) => void
 }
 
 const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
@@ -339,6 +387,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
     esSupervisor,
     procesando,
     onCambiarEstado,
+    onSolicitarMantenimiento,
 }: CardProps) {
     const cfg = ESTADO_HAB_CFG[habitacion.estado] ?? ESTADO_HAB_CFG.LIBRE
 
@@ -394,8 +443,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
             </div>
 
             <div className="text-[11px] text-gray-400 mt-1 leading-none truncate">
-                {capitalizar(habitacion.tipo)}
-                {' · '}{habitacion.capacidad} pers.
+                {habitacion.tipo} · {habitacion.capacidad} pers.
             </div>
 
             <div className={`inline-flex items-start gap-1.5 mt-2
@@ -461,11 +509,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                     <button
                         type="button"
                         disabled={procesando}
-                        onClick={() => void onCambiarEstado(
-                            habitacion,
-                            'MANTENIMIENTO',
-                            `Hab. ${habitacion.numero} → Mantenimiento`
-                        )}
+                        onClick={() => onSolicitarMantenimiento(habitacion)}
                         className="w-full py-0.5 text-[10px] text-gray-400
                          hover:text-amber-600 transition-colors disabled:opacity-40"
                     >
@@ -534,11 +578,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                     <button
                         type="button"
                         disabled={procesando}
-                        onClick={() => void onCambiarEstado(
-                            habitacion,
-                            'MANTENIMIENTO',
-                            `Hab. ${habitacion.numero} → Mantenimiento`
-                        )}
+                        onClick={() => onSolicitarMantenimiento(habitacion)}
                         className="w-full py-0.5 text-[10px] text-gray-400
                          hover:text-amber-600 transition-colors disabled:opacity-40"
                     >

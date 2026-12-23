@@ -75,6 +75,24 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
             @Param("salida")   LocalDate salida
     );
 
+    @Query("""
+        SELECT r FROM Reserva r
+        JOIN FETCH r.habitacion h
+        JOIN FETCH h.tipoHabitacion
+        JOIN FETCH r.huesped
+        WHERE r.habitacion.id = :habId
+          AND r.id <> :excluirId
+          AND r.estado NOT IN ('CHECKOUT','CANCELADA')
+          AND r.fechaEntrada < :salida
+          AND r.fechaSalida  > :entrada
+    """)
+    List<Reserva> findConflictosExcluyendo(
+            @Param("habId")      Integer habId,
+            @Param("excluirId")  UUID excluirId,
+            @Param("entrada")    LocalDate entrada,
+            @Param("salida")     LocalDate salida
+    );
+
     // --- Filtrar por estado (Ej: ver solo las 'CONFIRMADA') ---
     @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     List<Reserva> findByEstadoOrderByFechaEntradaDesc(EstadoReserva estado);
@@ -95,7 +113,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
     """)
     List<Reserva> findActivasParaDashboard(@Param("hoy") LocalDate hoy);
 
-    // Búsqueda paginada con filtros opcionales (estado múltiple + texto).
+    // Búsqueda paginada con filtros opcionales (estado múltiple + filtroFecha + texto).
     // Solo se hace JOIN FETCH de relaciones to-one para no romper la paginación.
     @Query(
         value = """
@@ -104,10 +122,14 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
             JOIN FETCH h.tipoHabitacion
             JOIN FETCH r.huesped hu
             WHERE (:sinEstados = true OR r.estado IN :estados)
+              AND (:filtroFecha = ''
+                   OR (:filtroFecha = 'ENTRADAS_HOY' AND r.estado = 'CONFIRMADA' AND r.fechaEntrada = :hoy)
+                   OR (:filtroFecha = 'SALIDAS_HOY'  AND r.estado = 'CHECKIN'    AND r.fechaSalida  = :hoy))
               AND (:q = '' OR LOWER(hu.nombre) LIKE :q ESCAPE '\\'
                    OR LOWER(hu.apellido) LIKE :q ESCAPE '\\'
                    OR LOWER(CONCAT(hu.nombre, ' ', hu.apellido)) LIKE :q ESCAPE '\\'
                    OR LOWER(hu.nroDocumento) LIKE :q ESCAPE '\\'
+                   OR LOWER(COALESCE(hu.telefono, '')) LIKE :q ESCAPE '\\'
                    OR LOWER(h.numero) LIKE :q ESCAPE '\\')
         """,
         countQuery = """
@@ -115,17 +137,23 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
             JOIN r.habitacion h
             JOIN r.huesped hu
             WHERE (:sinEstados = true OR r.estado IN :estados)
+              AND (:filtroFecha = ''
+                   OR (:filtroFecha = 'ENTRADAS_HOY' AND r.estado = 'CONFIRMADA' AND r.fechaEntrada = :hoy)
+                   OR (:filtroFecha = 'SALIDAS_HOY'  AND r.estado = 'CHECKIN'    AND r.fechaSalida  = :hoy))
               AND (:q = '' OR LOWER(hu.nombre) LIKE :q ESCAPE '\\'
                    OR LOWER(hu.apellido) LIKE :q ESCAPE '\\'
                    OR LOWER(CONCAT(hu.nombre, ' ', hu.apellido)) LIKE :q ESCAPE '\\'
                    OR LOWER(hu.nroDocumento) LIKE :q ESCAPE '\\'
+                   OR LOWER(COALESCE(hu.telefono, '')) LIKE :q ESCAPE '\\'
                    OR LOWER(h.numero) LIKE :q ESCAPE '\\')
         """
     )
     Page<Reserva> buscar(
-            @Param("sinEstados") boolean sinEstados,
-            @Param("estados") Collection<EstadoReserva> estados,
-            @Param("q") String q,
+            @Param("sinEstados")  boolean sinEstados,
+            @Param("estados")     Collection<EstadoReserva> estados,
+            @Param("filtroFecha") String filtroFecha,
+            @Param("hoy")         LocalDate hoy,
+            @Param("q")           String q,
             Pageable pageable);
 
     @Query("SELECT r.estado, COUNT(r) FROM Reserva r GROUP BY r.estado")

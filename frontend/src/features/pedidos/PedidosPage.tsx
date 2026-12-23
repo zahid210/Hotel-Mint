@@ -1,12 +1,10 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { formatSoles, formatFechaHora, normalizarTexto } from '@/lib/format'
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
-import { Modal } from '@/components/Modal'
-import { RowAction, FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
+import { formatSoles, formatFechaHora } from '@/lib/format'
+import { useState, useEffect, useCallback, useRef } from 'react'
+import { RowAction, ConfirmModal, ErrorBanner, ToolbarActions } from '@/components/ui'
 import { IconBell } from '@/components/Icons'
-import { pedidoService, type Pedido, type PedidoStats, LABEL_ESTADO, type ItemPedido } from '@/services/pedidoService'
-import { menuService, type MenuItem } from '@/services/menuService'
-import { reservaService, type Reserva } from '@/services/reservaService'
+import { pedidoService, type Pedido, type PedidoStats, LABEL_ESTADO } from '@/services/pedidoService'
+import { NuevoPedidoModal } from './components/NuevoPedidoModal'
 
 type Filtro = 'TODOS' | 'PENDIENTE' | 'ENTREGADO' | 'CANCELADO'
 
@@ -22,17 +20,14 @@ const CONST_ESTADO = {
     CANCELADO: { label: 'Cancelado', cls: 'bg-gray-100 text-gray-500 border-gray-200' },
 } as const
 
-const nuevaClavePedido = () =>
-    typeof crypto !== 'undefined' && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-
 interface Props {
     onMensaje: (texto: string) => void
+    onCambio?: () => void
+    refreshSignal?: number
     activa?: boolean
 }
 
-export function PedidosPage({ onMensaje, activa = true }: Props) {
+export function PedidosPage({ onMensaje, onCambio, refreshSignal = 0, activa = true }: Props) {
     const [pedidos,          setPedidos]          = useState<Pedido[]>([])
     const [stats,            setStats]            = useState<PedidoStats>(STATS_VACIAS)
     const [cargadoInicial,   setCargadoInicial]   = useState(false)
@@ -46,23 +41,12 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
     const [totalElements,    setTotalElements]    = useState(0)
     const [accionId,         setAccionId]         = useState<string | null>(null)
     const [pedidoACancelar,  setPedidoACancelar]  = useState<Pedido | null>(null)
-
     const [modalAbierto,     setModalAbierto]     = useState(false)
-    const [reservas,         setReservas]         = useState<Reserva[]>([])
-    const [menu,             setMenu]             = useState<MenuItem[]>([])
-    const [reservaSel,       setReservaSel]       = useState<string>('')
-    const [cantidades,       setCantidades]       = useState<Record<number, number>>({})
-    const [notas,            setNotas]            = useState('')
-    const [guardando,        setGuardando]        = useState(false)
-    const [errorForm,        setErrorForm]        = useState<string | null>(null)
-    const [busquedaProducto, setBusquedaProducto] = useState('')
 
-    const [cargandoModal, setCargandoModal] = useState(false)
     const secuencia = useRef(0)
-    const secuenciaModal = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
-    const idempotencyKeyRef = useRef<string>(nuevaClavePedido())
+    const prevSignalRef = useRef(refreshSignal)
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -122,6 +106,12 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
     useEffect(() => { void cargar(false, false) }, [cargar])
 
     useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false, true)
+    }, [refreshSignal, activa, cargar])
+
+    useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
             void cargar(false, true)
         }
@@ -142,95 +132,26 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
         }
     }, [page, cargar, cargarStats])
 
-    const abrirNuevo = async () => {
-        const seq = ++secuenciaModal.current
-        idempotencyKeyRef.current = nuevaClavePedido()
-        setModalAbierto(true)
-        setCargandoModal(true)
-        setReservaSel('')
-        setCantidades({})
-        setNotas('')
-        setErrorForm(null)
-        setBusquedaProducto('')
-        try {
-            const [todas, productos] = await Promise.all([
-                reservaService.listarActivas(),
-                menuService.listar(true),
-            ])
-            if (seq !== secuenciaModal.current) return
-            setReservas(todas.filter(r => r.estado === 'CHECKIN'))
-            setMenu(productos)
-        } catch (e: unknown) {
-            if (seq !== secuenciaModal.current) return
-            if (!esSesionExpirada(e)) {
-                setErrorForm(e instanceof Error ? e.message : 'Error al cargar datos')
-            }
-        } finally {
-            if (seq === secuenciaModal.current) setCargandoModal(false)
+    const handlePedidoCreado = (creado: Pedido) => {
+        setModalAbierto(false)
+        const entregado = creado.estado === 'ENTREGADO'
+        setStats(prev => ({
+            ...prev,
+            todos: prev.todos + 1,
+            pendiente: entregado ? prev.pendiente : prev.pendiente + 1,
+            entregado: entregado ? prev.entregado + 1 : prev.entregado,
+        }))
+        if (page === 0 && !busquedaAplicada && (filtro === 'TODOS' || filtro === creado.estado)) {
+            setPedidos(prev => [creado, ...prev].slice(0, PAGE_SIZE))
+            setTotalElements(prev => prev + 1)
         }
-    }
-
-    const agregar = (menuItemId: number, delta: number, maxStock?: number | null) => {
-        idempotencyKeyRef.current = nuevaClavePedido()
-        const tope = maxStock != null ? Math.min(100, maxStock) : 100
-        setCantidades(prev => {
-            const actual = prev[menuItemId] ?? 0
-            const nuevo = Math.min(tope, actual + delta)
-            if (nuevo <= 0) {
-                const copia = { ...prev }
-                delete copia[menuItemId]
-                return copia
-            }
-            if (actual === 0 && Object.keys(prev).length >= 50) {
-                setErrorForm('Máximo 50 productos distintos por pedido')
-                return prev
-            }
-            return { ...prev, [menuItemId]: nuevo }
-        })
-    }
-
-    const totalEstimado = useMemo(() => {
-        return menu.reduce((acc, m) => acc + (cantidades[m.id] ?? 0) * m.precio, 0)
-    }, [menu, cantidades])
-
-    const crear = async (e: React.FormEvent) => {
-        e.preventDefault()
-        if (guardando) return
-        if (!reservaSel) return setErrorForm('Selecciona la reserva del huésped')
-        const items: ItemPedido[] = Object.entries(cantidades)
-            .map(([id, cantidad]) => ({ menuItemId: Number(id), cantidad }))
-        if (items.length === 0) return setErrorForm('Agrega al menos un producto')
-
-        setGuardando(true)
-        setErrorForm(null)
-        try {
-            const creado = await pedidoService.crear(
-                {
-                    reservaId: reservaSel,
-                    items,
-                    notas: notas.trim() || '',
-                },
-                idempotencyKeyRef.current
-            )
-            idempotencyKeyRef.current = nuevaClavePedido()
-            setModalAbierto(false)
-            setStats(prev => ({
-                ...prev,
-                todos: prev.todos + 1,
-                pendiente: prev.pendiente + 1,
-            }))
-            if (page === 0 && !busquedaAplicada && (filtro === 'TODOS' || filtro === 'PENDIENTE')) {
-                setPedidos(prev => [creado, ...prev].slice(0, PAGE_SIZE))
-                setTotalElements(prev => prev + 1)
-            }
-            onMensaje('Pedido registrado — pendiente de entrega')
-            sincronizarDesdeInicio()
-        } catch (err: unknown) {
-            if (esSesionExpirada(err)) return
-            setErrorForm(err instanceof Error ? err.message : 'Error al registrar pedido')
-        } finally {
-            setGuardando(false)
-        }
+        onMensaje(
+            entregado
+                ? `Pedido entregado en hab. ${creado.habitacionNumero} — sumado al consumo`
+                : 'Pedido registrado — pendiente de entrega'
+        )
+        if (entregado) onCambio?.()
+        sincronizarDesdeInicio()
     }
 
     const cambiarEstado = async (pedido: Pedido, nuevo: Pedido['estado']) => {
@@ -251,6 +172,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                         ? ' — se quitó del consumo'
                         : '')
             )
+            onCambio?.()
             void cargar(false, true)
         } catch (e: unknown) {
             if (!esSesionExpirada(e)) {
@@ -261,15 +183,6 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
             setAccionId(null)
         }
     }
-
-    const menuFiltrado = useMemo(() => {
-        const q = normalizarTexto(busquedaProducto).trim()
-        if (!q) return menu
-        return menu.filter(m =>
-            normalizarTexto(m.nombre).includes(q) ||
-            normalizarTexto(m.descripcion).includes(q)
-        )
-    }, [menu, busquedaProducto])
 
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
@@ -282,9 +195,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                     { label: 'Cancelados', value: stats.cancelado, color: 'text-gray-400'    },
                 ].map((s, i) => (
                     <div key={i} className="t-card p-3.5">
-                        <div className="t-label mb-1">
-                            {s.label}
-                        </div>
+                        <div className="t-label mb-1">{s.label}</div>
                         <div className={`text-[20px] font-semibold font-mono tracking-tight ${s.color}`}>
                             {s.value}
                         </div>
@@ -324,7 +235,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                     onRefresh={() => cargar(true, true).then(ok => { if (ok) onMensaje('Pedidos actualizados') })}
                     cargando={refrescando}
                     refreshAriaLabel="Actualizar pedidos"
-                    crear={{ onClick: () => void abrirNuevo(), label: '+ Pedido' }}
+                    crear={{ onClick: () => setModalAbierto(true), label: '+ Pedido' }}
                 />
             </div>
 
@@ -364,8 +275,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
                             {pedidos.map(p => (
-                                <tr key={p.id}
-                                    className="bg-white hover:bg-gray-50/80 transition-colors">
+                                <tr key={p.id} className="bg-white hover:bg-gray-50/80 transition-colors">
                                     <td className="t-td font-mono text-gray-400">
                                         {formatFechaHora(p.createdAt)}
                                     </td>
@@ -376,9 +286,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                                         {p.nombreHuesped}
                                     </td>
                                     <td className="t-td text-gray-500 max-w-56 whitespace-normal">
-                                        {p.items.map(i =>
-                                            `${i.cantidad}× ${i.nombre}`
-                                        ).join(' · ')}
+                                        {p.items.map(i => `${i.cantidad}× ${i.nombre}`).join(' · ')}
                                         {p.notas && (
                                             <span className="text-gray-300"> — “{p.notas}”</span>
                                         )}
@@ -455,142 +363,11 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                 </div>
             </div>
 
-            <Modal
+            <NuevoPedidoModal
                 abierto={modalAbierto}
-                titulo="Nuevo pedido"
-                onCerrar={() => { if (!guardando) setModalAbierto(false) }}
-            >
-                <form noValidate onSubmit={e => void crear(e)} className="space-y-4">
-                    <div>
-                        <label className="t-label" htmlFor="ped-reserva">
-                            Huésped (reserva con entrada) *
-                        </label>
-                        <select
-                            id="ped-reserva"
-                            value={reservaSel}
-                            onChange={e => {
-                                idempotencyKeyRef.current = nuevaClavePedido()
-                                setReservaSel(e.target.value)
-                            }}
-                            className="t-input"
-                        >
-                            <option value="">Selecciona...</option>
-                            {reservas.map(r => (
-                                <option key={r.id} value={r.id}>
-                                    Hab. {r.habitacionNumero} — {r.nombreHuesped} {r.apellidoHuesped}
-                                </option>
-                            ))}
-                        </select>
-                        {!cargandoModal && reservas.length === 0 && (
-                            <div className="text-[12px] text-amber-600 mt-1.5">
-                                No hay reservas con entrada registrada para registrar consumo.
-                            </div>
-                        )}
-                    </div>
-
-                    <div>
-                        <div className="t-label mb-1">Productos *</div>
-                        <input
-                            type="text"
-                            value={busquedaProducto}
-                            onChange={e => setBusquedaProducto(e.target.value)}
-                            placeholder="Buscar producto..."
-                            aria-label="Buscar producto"
-                            className="t-input mb-2.5"
-                        />
-                        <div className="max-h-48 overflow-y-auto rounded-lg border border-gray-200/60 divide-y divide-gray-100/80">
-                            {cargandoModal ? (
-                                <div className="p-4 text-[12px] text-gray-400 text-center">
-                                    Cargando productos...
-                                </div>
-                            ) : menuFiltrado.length === 0 ? (
-                                <div className="p-4 text-[12px] text-gray-400 text-center">
-                                    Sin productos disponibles
-                                </div>
-                            ) : menuFiltrado.map(m => {
-                                const cant = cantidades[m.id] ?? 0
-                                const tope = m.stock != null ? Math.min(100, m.stock) : 100
-                                return (
-                                    <div key={m.id}
-                                         className="flex items-center justify-between px-3.5 py-2.5 glass">
-                                        <div className="min-w-0">
-                                            <div className="text-[13px] font-medium truncate text-ink">
-                                                {m.nombre}
-                                            </div>
-                                            <div className="flex items-center gap-2 text-[11px] text-gray-400 font-mono">
-                                                <span>{formatSoles(m.precio)}</span>
-                                                {m.stock != null && (
-                                                    <span className={m.stock <= 5 ? 'text-amber-600' : 'text-gray-400'}>
-                                                        · Stock: {m.stock}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-2 flex-shrink-0">
-                                            <button
-                                                type="button"
-                                                onClick={() => agregar(m.id, -1, m.stock)}
-                                                disabled={cant === 0}
-                                                aria-label={`Quitar ${m.nombre}`}
-                                                className="w-7 h-7 t-dot border border-gray-200
-                                     text-gray-500 hover:bg-gray-50 disabled:opacity-30
-                                     text-[14px] leading-none transition-colors"
-                                            >−</button>
-                                            <span className="w-5 text-center text-[12px] font-mono">
-                                                {cant || ''}
-                                            </span>
-                                            <button
-                                                type="button"
-                                                onClick={() => agregar(m.id, 1, m.stock)}
-                                                disabled={cant >= tope}
-                                                aria-label={`Agregar ${m.nombre}`}
-                                                className="w-7 h-7 t-dot border border-gray-200
-                                     text-gray-500 hover:bg-gray-50 disabled:opacity-30 text-[14px] leading-none
-                                     transition-colors"
-                                            >+</button>
-                                        </div>
-                                    </div>
-                                )
-                            })}
-                        </div>
-                        <div className="flex justify-between items-center mt-2.5 text-[12px]">
-                            <span className="text-gray-400">Total estimado</span>
-                            <span className="font-mono font-semibold text-ink">
-                                {formatSoles(totalEstimado)}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label className="t-label" htmlFor="ped-notas">
-                            Notas
-                        </label>
-                        <input
-                            id="ped-notas"
-                            maxLength={255}
-                            value={notas}
-                            onChange={e => {
-                                idempotencyKeyRef.current = nuevaClavePedido()
-                                setNotas(e.target.value)
-                            }}
-                            placeholder="Ej. sin sal, habitación 203..."
-                            className="t-input"
-                        />
-                    </div>
-
-                    {errorForm && (
-                        <ErrorBanner variante="sm">{errorForm}</ErrorBanner>
-                    )}
-
-                    <FormActions
-                        onCancelar={() => setModalAbierto(false)}
-                        guardando={guardando}
-                        texto="Registrar pedido"
-                        textoGuardando="Registrando..."
-                        submit
-                    />
-                </form>
-            </Modal>
+                onCerrar={() => setModalAbierto(false)}
+                onCreado={handlePedidoCreado}
+            />
 
             <ConfirmModal
                 abierto={pedidoACancelar !== null}

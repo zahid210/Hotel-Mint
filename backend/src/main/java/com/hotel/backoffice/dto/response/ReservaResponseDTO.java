@@ -1,7 +1,9 @@
 package com.hotel.backoffice.dto.response;
 
 import com.hotel.backoffice.entity.Reserva;
+import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -17,6 +19,7 @@ public record ReservaResponseDTO(
         String        nombreHuesped,
         String        apellidoHuesped,
         String        nroDocumento,
+        String        telefonoHuesped,
         LocalDate     fechaEntrada,
         LocalDate     fechaSalida,
         Short         numHuespedes,
@@ -37,14 +40,23 @@ public record ReservaResponseDTO(
         BigDecimal    cargoHorasExtra,
 
         // ── Totales calculados ────────────────────────────────────
-        Long          noches,             // días entre entrada y salida
-        BigDecimal    totalEstancia,      // noches × precio + cargoExtra + consumos
-        BigDecimal    totalConsumo        // pedidos de servicio de habitación
+        Long          noches,
+        BigDecimal    totalEstancia,
+        BigDecimal    totalConsumo,
+        BigDecimal    totalPagado,
+        BigDecimal    saldoPendiente
 ) {
     public static ReservaResponseDTO from(Reserva r) {
-        // ── Noches facturables (basadas en horas reales) ──────────
-        // Este es el número que se muestra en el panel y se cobra
+        return from(r, BigDecimal.ZERO);
+    }
+
+    public static ReservaResponseDTO from(Reserva r, BigDecimal pagado) {
         long nochesFacturables = r.calcularNochesFacturables();
+        BigDecimal totalEstancia = r.calcularTotalEstancia().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalPagado = (pagado != null ? pagado : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal saldo = r.getEstado() == EstadoReserva.CANCELADA
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : totalEstancia.subtract(totalPagado).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
 
         return new ReservaResponseDTO(
                 r.getId(),
@@ -56,31 +68,28 @@ public record ReservaResponseDTO(
                 r.getHuesped().getNombre(),
                 r.getHuesped().getApellido(),
                 r.getHuesped().getNroDocumento(),
+                r.getHuesped().getTelefono(),
                 r.getFechaEntrada(),
                 r.getFechaSalida(),
                 r.getNumHuespedes(),
                 r.getEstado().name(),
                 r.getNotas(),
                 r.getCreatedAt(),
-
-                // Nivel 1
                 r.getHoraEntradaAcordada(),
                 r.getHoraSalidaAcordada(),
                 r.getCheckinReal(),
                 r.getCheckoutReal(),
-
-                // Nivel 2
                 r.getHorasExtra(),
                 r.getCargoHorasExtra() != null
                         ? r.getCargoHorasExtra()
-                        : java.math.BigDecimal.ZERO,
-
-                // Noches facturables — ya no es solo fechaSalida - fechaEntrada
+                        : BigDecimal.ZERO,
                 nochesFacturables,
-                r.calcularTotalEstancia(),
+                totalEstancia,
                 r.getTotalConsumo() != null
                         ? r.getTotalConsumo()
-                        : java.math.BigDecimal.ZERO
+                        : BigDecimal.ZERO,
+                totalPagado,
+                saldo
         );
     }
 }

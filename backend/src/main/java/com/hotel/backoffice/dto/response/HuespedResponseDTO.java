@@ -8,7 +8,8 @@ public record HuespedResponseDTO(
         String nombre,
         String apellido,
         String tipoDocumento,
-        String nroDocumento
+        String nroDocumento,
+        String telefono
 ) {
     public static HuespedResponseDTO from(Huesped h) {
         return new HuespedResponseDTO(
@@ -16,7 +17,8 @@ public record HuespedResponseDTO(
                 h.getNombre(),
                 h.getApellido(),
                 h.getTipoDocumento().name(),
-                h.getNroDocumento()
+                h.getNroDocumento(),
+                h.getTelefono()
         );
     }
 }
