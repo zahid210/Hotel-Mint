@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 
 interface Props {
@@ -65,11 +66,11 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
         }
     }, [])
 
-    return (
+    const contenido = (
         <>
             <div
                 aria-hidden="true"
-                className="lg:hidden fixed inset-0 bg-black/30 backdrop-blur-sm z-40 animate-fadeIn"
+                className="lg:hidden fixed inset-0 z-40 animate-backdrop-enter"
                 onClick={() => onCerrarRef.current()}
             />
             <div
@@ -90,4 +91,8 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
             </div>
         </>
     )
+
+    return typeof document !== 'undefined'
+        ? createPortal(contenido, document.body)
+        : contenido
 }

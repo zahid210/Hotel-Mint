@@ -36,6 +36,7 @@
 
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.06);
   --accent: #4f46e5;
+  --backdrop-bg: rgba(15, 23, 42, 0.36);
 }
 
 .dark {
@@ -62,6 +63,7 @@
   --border:        43 43 47;
   --field:         18 18 20;
   --seg:           34 34 37;
+  --backdrop-bg:   rgba(0, 0, 0, 0.56);
 
   --brand-soft: 42 41 72;
 
@@ -353,6 +355,70 @@ body {
 
 .animate-exit-left {
   animation: cardExitLeft 0.24s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+@keyframes backdropEnter {
+  from {
+    background-color: transparent;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+  to {
+    background-color: var(--backdrop-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+}
+
+@keyframes backdropExit {
+  from {
+    background-color: var(--backdrop-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  to {
+    background-color: transparent;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes modalExit {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+.animate-backdrop-enter {
+  animation: backdropEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-backdrop-exit {
+  animation: backdropExit 0.2s cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+.animate-modal-enter {
+  animation: modalEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-exit {
+  animation: modalExit 0.18s cubic-bezier(0.4, 0, 1, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

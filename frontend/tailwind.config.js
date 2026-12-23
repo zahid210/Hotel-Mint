@@ -71,7 +71,7 @@ export default {
       animation: {
         slideIn:   'slideIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both',
         slideUp:   'slideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) both',
-        viewEnter: 'viewEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) both',
+        viewEnter: 'viewEnter 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards',
         fadeIn:    'fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both',
       },
     },

@@ -261,7 +261,7 @@ export default function App() {
           {sidebarAbierto && (
               <div
                   aria-hidden="true"
-                  className="lg:hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-30 animate-fadeIn"
+                  className="lg:hidden fixed inset-0 z-30 animate-backdrop-enter"
                   onClick={() => setSidebarAbierto(false)}
               />
           )}

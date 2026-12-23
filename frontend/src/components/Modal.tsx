@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { IconX } from './Icons'
 
@@ -12,14 +13,29 @@ interface Props {
 const FOCUSABLE_SELECTOR =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
+const EXIT_DURATION_MS = 200
+
 export function Modal({ abierto, titulo, onCerrar, children }: Props) {
     const tituloId = useId()
     const dialogRef = useRef<HTMLDivElement>(null)
     const onCerrarRef = useRef(onCerrar)
+    const [saliendo, setSaliendo] = useState(false)
+    const [prevAbierto, setPrevAbierto] = useState(abierto)
+
+    if (abierto !== prevAbierto) {
+        setPrevAbierto(abierto)
+        setSaliendo(!abierto)
+    }
 
     useEffect(() => {
         onCerrarRef.current = onCerrar
     }, [onCerrar])
+
+    useEffect(() => {
+        if (!saliendo) return
+        const timer = window.setTimeout(() => setSaliendo(false), EXIT_DURATION_MS)
+        return () => window.clearTimeout(timer)
+    }, [saliendo])
 
     useEffect(() => {
         if (!abierto) return
@@ -27,7 +43,6 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
         const anteriorOverflow = document.body.style.overflow
         document.body.style.overflow = 'hidden'
 
-        // Enfocar el primer elemento interactivo si ninguno tiene autoFocus ya activo
         const raf = window.requestAnimationFrame(() => {
             const cont = dialogRef.current
             if (!cont) return
@@ -79,28 +94,29 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
         }
     }, [abierto])
 
-    if (!abierto) return null
+    if (!abierto && !saliendo) return null
 
-    return (
+    const contenido = (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-fadeIn"
+            className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${abierto ? '' : 'pointer-events-none'}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby={tituloId}
         >
-            {/* Backdrop — recibe directamente el clic externo para cerrar el modal */}
+            {/* Backdrop — anima progresivamente opacidad y blur sobre todo el viewport */}
             <div
                 aria-hidden="true"
-                onClick={() => onCerrarRef.current()}
-                className="absolute inset-0 bg-black/40 backdrop-blur-md"
+                onClick={() => { if (abierto) onCerrarRef.current() }}
+                className={`absolute inset-0 ${abierto ? 'animate-backdrop-enter' : 'animate-backdrop-exit'}`}
             />
 
             <div
                 ref={dialogRef}
                 tabIndex={-1}
-                className="relative glass-strong rounded-lg
+                className={`relative glass-strong rounded-lg
                           w-full max-w-md p-6 max-h-[90vh] overflow-y-auto
-                          shadow-modal animate-slideUp focus:outline-none"
+                          shadow-modal focus:outline-none
+                          ${abierto ? 'animate-modal-enter' : 'animate-modal-exit'}`}
             >
                 <div className="flex items-center justify-between mb-6">
                     <h2 id={tituloId} className="text-[15px] font-semibold text-ink">
@@ -121,4 +137,8 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
             </div>
         </div>
     )
+
+    return typeof document !== 'undefined'
+        ? createPortal(contenido, document.body)
+        : contenido
 }

@@ -14,15 +14,20 @@ describe('Modal', () => {
 
     it('cierra al hacer clic en el backdrop y al presionar Escape (H-14 / H-25)', () => {
         const onCerrar = vi.fn()
-        const { container } = render(
-            <Modal abierto titulo="Modal accesible" onCerrar={onCerrar}>
-                <button type="button">Acción interna</button>
-            </Modal>
+        render(
+            <div style={{ transform: 'translateY(0px)' }}>
+                <Modal abierto titulo="Modal accesible" onCerrar={onCerrar}>
+                    <button type="button">Acción interna</button>
+                </Modal>
+            </div>
         )
 
-        expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true')
+        const dialog = screen.getByRole('dialog')
+        expect(dialog).toHaveAttribute('aria-modal', 'true')
+        // Montado vía portal directamente en document.body para cubrir header y sidebar
+        expect(dialog.parentElement).toBe(document.body)
 
-        const backdrop = container.querySelector('[aria-hidden="true"]')
+        const backdrop = dialog.querySelector('[aria-hidden="true"]')
         expect(backdrop).not.toBeNull()
         fireEvent.click(backdrop!)
         expect(onCerrar).toHaveBeenCalledTimes(1)
