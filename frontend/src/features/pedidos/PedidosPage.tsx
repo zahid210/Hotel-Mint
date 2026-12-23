@@ -457,9 +457,9 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
             <Modal
                 abierto={modalAbierto}
                 titulo="Nuevo pedido"
-                onCerrar={() => setModalAbierto(false)}
+                onCerrar={() => { if (!guardando) setModalAbierto(false) }}
             >
-                <form onSubmit={e => void crear(e)} className="space-y-4">
+                <form noValidate onSubmit={e => void crear(e)} className="space-y-4">
                     <div>
                         <label className="t-label" htmlFor="ped-reserva">
                             Huésped (reserva con entrada) *

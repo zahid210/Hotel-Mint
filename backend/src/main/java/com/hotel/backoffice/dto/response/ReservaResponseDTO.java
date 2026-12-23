@@ -51,7 +51,7 @@ public record ReservaResponseDTO(
                 r.getHabitacion().getId(),
                 r.getHabitacion().getNumero(),
                 r.getHabitacion().getEstado() != null ? r.getHabitacion().getEstado().name() : null,
-                r.getHabitacion().getTipo().name(),
+                r.getHabitacion().getTipoNombre(),
                 r.resolverPrecioNocheEfectivo(),
                 r.getHuesped().getNombre(),
                 r.getHuesped().getApellido(),

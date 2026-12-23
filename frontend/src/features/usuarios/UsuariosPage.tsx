@@ -295,7 +295,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
             </div>
 
             <Modal abierto={modalTipo === 'crear'} titulo="Nuevo usuario"
-                   onCerrar={() => setModalTipo(null)}>
+                   onCerrar={() => { if (!guardando) setModalTipo(null) }}>
                 <FormUsuario
                     nombre={form.nombre} username={form.username}
                     password={form.password} rol={form.rol}
@@ -310,7 +310,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
             </Modal>
 
             <Modal abierto={modalTipo === 'editar'} titulo="Editar usuario"
-                   onCerrar={() => setModalTipo(null)}>
+                   onCerrar={() => { if (!guardando) setModalTipo(null) }}>
                 <FormUsuario
                     nombre={form.nombre} username={form.username}
                     password={form.password} rol={form.rol} activo={form.activo}
@@ -326,7 +326,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
 
             <Modal abierto={modalTipo === 'password'}
                    titulo={seleccion ? `Contraseña de ${seleccion.nombre}` : 'Cambiar contraseña'}
-                   onCerrar={() => setModalTipo(null)}>
+                   onCerrar={() => { if (!guardando) setModalTipo(null) }}>
                 <FormUsuario
                     nombre={seleccion?.nombre ?? ''}
                     username={seleccion?.username ?? ''}
@@ -375,7 +375,7 @@ function FormUsuario({
     }
 
     return (
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form noValidate onSubmit={handleSubmit} className="space-y-4">
             {!soloPassword && (
                 <>
                     <div>

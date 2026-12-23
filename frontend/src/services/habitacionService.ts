@@ -1,48 +1,56 @@
 import { api } from './api'
 
-export type EstadoHabitacion = 'LIBRE' | 'OCUPADA' | 'MANTENIMIENTO' | 'LIMPIEZA'
-export type TipoHabitacion   = 'SIMPLE' | 'DOBLE' | 'SUITE' | 'FAMILIAR'
+export type EstadoHabitacion  = 'LIBRE' | 'OCUPADA' | 'MANTENIMIENTO' | 'LIMPIEZA'
+export type TipoHabitacion    = string
 export type PrioridadLimpieza = 'URGENTE' | 'ALTA' | 'NORMAL' | 'NINGUNA'
 
-export const TIPOS_HABITACION: readonly TipoHabitacion[] = [
-    'SIMPLE', 'DOBLE', 'FAMILIAR', 'SUITE',
-] as const
-
 export interface Habitacion {
-    id: number
-    numero: string
-    piso: number
-    tipo: TipoHabitacion
-    capacidad: number
-    precioNoche: number
-    estado: EstadoHabitacion
-    descripcion: string | null
+    id:                  number
+    numero:              string
+    piso:                number
+    tipoHabitacionId:    number
+    tipo:                TipoHabitacion
+    capacidad:           number
+    precioNoche:         number
+    precioBaseTipo:      number
+    precioPersonalizado: number | null
+    estado:              EstadoHabitacion
+    descripcion:         string | null
 }
 
 export interface HabitacionForm {
-    numero: string
-    piso: number
-    tipo: TipoHabitacion
-    capacidad: number
-    precioNoche: number
-    descripcion: string | null
+    numero:              string
+    piso:                number
+    tipoHabitacionId:    number
+    precioPersonalizado: number | null
+    descripcion:         string | null
+}
+
+export interface HabitacionLoteForm {
+    piso:                number
+    prefijo:             string
+    numeroInicial:       number
+    cantidad:            number
+    tipoHabitacionId:    number
+    precioPersonalizado: number | null
+    descripcion:         string | null
 }
 
 export interface HabitacionOperacion {
-    id: number
-    numero: string
-    piso: number
-    tipo: TipoHabitacion
-    capacidad: number
-    estado: EstadoHabitacion
-    descripcion: string | null
-    proximaEntrada: string | null
+    id:                 number
+    numero:             string
+    piso:               number
+    tipo:               TipoHabitacion
+    capacidad:          number
+    estado:             EstadoHabitacion
+    descripcion:        string | null
+    proximaEntrada:     string | null
     horaProximaEntrada: string | null
-    entradaHoy: boolean
-    salidaHoy: boolean
-    excedida: boolean
+    entradaHoy:         boolean
+    salidaHoy:          boolean
+    excedida:           boolean
     horaSalidaPrevista: string | null
-    prioridad: PrioridadLimpieza
+    prioridad:          PrioridadLimpieza
 }
 
 export const habitacionService = {
@@ -50,6 +58,8 @@ export const habitacionService = {
     listarOperacion: () => api.get<HabitacionOperacion[]>('/habitaciones/operacion').then(r => r.data),
     crear: (data: HabitacionForm) =>
         api.post<Habitacion>('/habitaciones', data).then(r => r.data),
+    crearEnLote: (data: HabitacionLoteForm) =>
+        api.post<Habitacion[]>('/habitaciones/lote', data).then(r => r.data),
     actualizar: (id: number, data: HabitacionForm) =>
         api.put<Habitacion>(`/habitaciones/${id}`, data).then(r => r.data),
     eliminar: (id: number) =>

@@ -3,10 +3,11 @@ package com.hotel.backoffice;
 import com.hotel.backoffice.dto.request.PasswordDTO;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.repository.HabitacionRepository;
+import com.hotel.backoffice.repository.TipoHabitacionRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.service.UsuarioService;
 import com.hotel.backoffice.util.ClientIpResolver;
@@ -44,6 +45,7 @@ class AuditoriaSeguridadYRegresionTest {
     @Autowired private MockMvc mvc;
     @Autowired private UsuarioRepository usuarioRepo;
     @Autowired private HabitacionRepository habitacionRepo;
+    @Autowired private TipoHabitacionRepository tipoRepo;
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private UsuarioService usuarioService;
 
@@ -197,12 +199,14 @@ class AuditoriaSeguridadYRegresionTest {
     @WithMockUser(roles = "LIMPIEZA")
     @DisplayName("H-18: Personal de limpieza recibe 403 al intentar transición prohibida")
     void limpiezaRecibe403EnTransicionNoAutorizada() throws Exception {
+        TipoHabitacion tipo = tipoRepo.findByNombreIgnoreCase("Simple")
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre("Simple").capacidad(2).precioBase(BigDecimal.valueOf(90)).build()));
+
         Habitacion hab = habitacionRepo.save(Habitacion.builder()
                 .numero("L" + (System.nanoTime() % 100000))
                 .piso(1)
-                .tipo(TipoHabitacion.SIMPLE)
-                .capacidad(2)
-                .precioNoche(BigDecimal.valueOf(90))
+                .tipoHabitacion(tipo)
                 .estado(EstadoHabitacion.LIBRE)
                 .build());
 

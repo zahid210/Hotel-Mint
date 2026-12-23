@@ -24,6 +24,7 @@ import java.util.List;
 public class CacheConfig {
 
     public static final String CACHE_MENU                  = "menu";
+    public static final String CACHE_TIPOS_HABITACION      = "tipos_habitacion";
     public static final String CACHE_HABITACIONES          = "habitaciones";
     public static final String CACHE_HABITACIONES_TIPO     = "habitaciones_tipo_count";
     public static final String CACHE_REPORTES              = "reportes";
@@ -36,6 +37,7 @@ public class CacheConfig {
         SimpleCacheManager delegate = new SimpleCacheManager();
         delegate.setCaches(List.of(
                 construir(CACHE_MENU,              Duration.ofMinutes(10), 10),
+                construir(CACHE_TIPOS_HABITACION,  Duration.ofMinutes(10), 20),
                 construir(CACHE_HABITACIONES,      Duration.ofMinutes(2),  10),
                 construir(CACHE_HABITACIONES_TIPO, Duration.ofMinutes(30), 5),
                 construir(CACHE_REPORTES,          Duration.ofMinutes(5),  100),

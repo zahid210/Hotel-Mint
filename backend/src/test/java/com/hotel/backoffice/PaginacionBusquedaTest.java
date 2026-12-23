@@ -2,12 +2,12 @@ package com.hotel.backoffice;
 
 import com.hotel.backoffice.entity.*;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Huesped.TipoDocumento;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.HuespedRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
+import com.hotel.backoffice.repository.TipoHabitacionRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +37,7 @@ class PaginacionBusquedaTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private HabitacionRepository habitacionRepo;
+    @Autowired private TipoHabitacionRepository tipoRepo;
     @Autowired private HuespedRepository huespedRepo;
     @Autowired private UsuarioRepository usuarioRepo;
     @Autowired private ReservaRepository reservaRepo;
@@ -57,12 +58,15 @@ class PaginacionBusquedaTest {
                 .activo(true)
                 .build());
 
+        TipoHabitacion tipo = tipoRepo.findByNombreIgnoreCase("Simple")
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre("Simple").capacidad(2).precioBase(BigDecimal.valueOf(100)).build()));
+
         for (int i = 0; i < 3; i++) {
             Habitacion hab = habitacionRepo.save(Habitacion.builder()
                     .numero(sufijo + i)
                     .piso(1)
-                    .tipo(TipoHabitacion.SIMPLE)
-                    .precioNoche(BigDecimal.valueOf(100))
+                    .tipoHabitacion(tipo)
                     .estado(EstadoHabitacion.LIBRE)
                     .build());
 
@@ -89,8 +93,7 @@ class PaginacionBusquedaTest {
         Habitacion habHistorica = habitacionRepo.save(Habitacion.builder()
                 .numero(sufijo + "h")
                 .piso(1)
-                .tipo(TipoHabitacion.SIMPLE)
-                .precioNoche(BigDecimal.valueOf(100))
+                .tipoHabitacion(tipo)
                 .estado(EstadoHabitacion.LIBRE)
                 .build());
         Huesped huespedHistorico = huespedRepo.save(Huesped.builder()

@@ -3,6 +3,7 @@ package com.hotel.backoffice;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.service.ReporteService;
 import com.hotel.backoffice.service.ReporteService.NochesEIngreso;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,8 +29,8 @@ class ReporteLogicaTest {
     private Reserva crearReserva(LocalDate entrada, LocalDate salida, BigDecimal precioNoche, EstadoReserva estado) {
         Habitacion hab = Habitacion.builder()
                 .numero("101")
-                .precioNoche(precioNoche)
-                .tipo(Habitacion.TipoHabitacion.SIMPLE)
+                .tipoHabitacion(TipoHabitacion.builder()
+                        .nombre("Simple").capacidad(2).precioBase(precioNoche).build())
                 .build();
 
         return Reserva.builder()

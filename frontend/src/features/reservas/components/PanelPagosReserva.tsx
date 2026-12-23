@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatSoles, formatFechaHora, capitalizar } from '@/lib/format'
+import { validarMontoObligatorio } from '@/lib/validacionMonto'
 import { pagoService, type CuentaReserva, type PagoForm } from '@/services/pagoService'
 import { ErrorBanner } from '@/components/ui'
 import { IconPlus, IconCheck } from '@/components/Icons'
@@ -59,15 +60,12 @@ export function PanelPagosReserva({
     const handleRegistrarPago = async (e: React.FormEvent) => {
         e.preventDefault()
         if (guardandoPago) return
-        const valor = Number(montoPago)
-        if (!Number.isFinite(valor) || valor <= 0) {
-            onError('Ingresa un monto válido mayor a 0')
+        const resMonto = validarMontoObligatorio(montoPago, 'El monto')
+        if (resMonto.error || resMonto.valor == null) {
+            onError(resMonto.error ?? 'Ingresa un monto válido mayor a 0')
             return
         }
-        if (Math.round(valor * 100) !== valor * 100) {
-            onError('El monto debe tener como máximo 2 decimales')
-            return
-        }
+        const valor = resMonto.valor
         if (cuenta && valor > cuenta.saldoPendiente) {
             onError(`El monto no puede exceder el saldo pendiente (${formatSoles(cuenta.saldoPendiente)})`)
             return
@@ -179,7 +177,7 @@ export function PanelPagosReserva({
                             Registrar pago
                         </button>
                     ) : (
-                        <form onSubmit={e => void handleRegistrarPago(e)} className="space-y-2 pt-1">
+                        <form noValidate onSubmit={e => void handleRegistrarPago(e)} className="space-y-2 pt-1">
                             <div className="grid grid-cols-2 gap-1.5">
                                 <div>
                                     <label htmlFor="pago-monto" className="sr-only">

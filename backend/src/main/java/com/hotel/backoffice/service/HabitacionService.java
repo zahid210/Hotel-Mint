@@ -1,17 +1,19 @@
 package com.hotel.backoffice.service;
 
 import com.hotel.backoffice.config.CacheConfig;
+import com.hotel.backoffice.dto.request.HabitacionLoteRequestDTO;
 import com.hotel.backoffice.dto.request.HabitacionRequestDTO;
 import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
+import com.hotel.backoffice.repository.TipoHabitacionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -21,31 +23,33 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
 public class HabitacionService {
 
-    private final HabitacionRepository repo;
-    private final ReservaRepository reservaRepo;
-    private final AuditoriaService auditoriaService;
-    private final Clock clock;
+    private final HabitacionRepository     repo;
+    private final TipoHabitacionRepository tipoRepo;
+    private final ReservaRepository        reservaRepo;
+    private final AuditoriaService         auditoriaService;
+    private final Clock                    clock;
 
     @Autowired
     public HabitacionService(
             HabitacionRepository repo,
+            TipoHabitacionRepository tipoRepo,
             ReservaRepository reservaRepo,
             AuditoriaService auditoriaService,
             Clock clock
     ) {
         this.repo = repo;
+        this.tipoRepo = tipoRepo;
         this.reservaRepo = reservaRepo;
         this.auditoriaService = auditoriaService;
         this.clock = clock;
@@ -56,7 +60,7 @@ public class HabitacionService {
             ReservaRepository reservaRepo,
             AuditoriaService auditoriaService
     ) {
-        this(repo, reservaRepo, auditoriaService, Clock.systemDefaultZone());
+        this(repo, null, reservaRepo, auditoriaService, Clock.systemDefaultZone());
     }
 
     @Transactional(readOnly = true)
@@ -78,8 +82,8 @@ public class HabitacionService {
     public Map<String, Long> contarPorTipo() {
         return repo.countPorTipo().stream()
                 .collect(Collectors.toMap(
-                        fila -> ((Enum<?>) fila[0]).name(),
-                        fila -> (Long) fila[1]
+                        fila -> String.valueOf(fila[0]),
+                        fila -> ((Number) fila[1]).longValue()
                 ));
     }
 
@@ -154,7 +158,7 @@ public class HabitacionService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(
                     "Estado inválido: '" + nuevoEstado + "'. Valores permitidos: "
-                            + java.util.Arrays.toString(EstadoHabitacion.values())
+                            + Arrays.toString(EstadoHabitacion.values())
             );
         }
 
@@ -163,22 +167,18 @@ public class HabitacionService {
             return HabitacionResponseDTO.from(h);
         }
 
-        // Ningún operador puede marcar manualmente una habitación como OCUPADA.
-        // La ocupación solo ocurre mediante el registro formal de Check-In.
         if (destino == EstadoHabitacion.OCUPADA) {
             throw new IllegalArgumentException(
                     "El estado OCUPADA solo puede asignarse automáticamente mediante el registro de Check-In."
             );
         }
 
-        // Validación de permisos por rol
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         boolean esLimpieza = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_LIMPIEZA"));
         boolean esAdmin = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
 
-        // Limpieza solo puede actuar sobre habitaciones en LIMPIEZA (para liberarlas o reportar mantenimiento)
         if (esLimpieza && !esAdmin) {
             boolean destinoPermitido = (destino == EstadoHabitacion.LIBRE || destino == EstadoHabitacion.MANTENIMIENTO);
             if (actual != EstadoHabitacion.LIMPIEZA || !destinoPermitido) {
@@ -188,8 +188,6 @@ public class HabitacionService {
             }
         }
 
-        // Si la habitación está actualmente OCUPADA:
-        // No se puede liberar ni cambiar estado si existe un check-in activo
         if (actual == EstadoHabitacion.OCUPADA) {
             boolean tieneCheckInActivo = reservaRepo.existsByHabitacionIdAndEstado(id, EstadoReserva.CHECKIN);
             if (tieneCheckInActivo) {
@@ -199,7 +197,6 @@ public class HabitacionService {
             }
         }
 
-        // Máquina de estados: validar transiciones lógicas entre estados físicos
         boolean transicionValida = switch (actual) {
             case LIBRE -> (destino == EstadoHabitacion.MANTENIMIENTO || destino == EstadoHabitacion.LIMPIEZA);
             case LIMPIEZA -> (destino == EstadoHabitacion.LIBRE || destino == EstadoHabitacion.MANTENIMIENTO);
@@ -223,6 +220,7 @@ public class HabitacionService {
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_TIPOS_HABITACION, allEntries = true),
             @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
             @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
     })
@@ -234,29 +232,89 @@ public class HabitacionService {
             );
         }
 
-        TipoHabitacion tipo = parseTipo(dto.tipo());
+        TipoHabitacion tipo = resolverTipo(dto.tipoHabitacionId());
+        BigDecimal precioPersonalizado = normalizarPrecioOverride(dto.precioPersonalizado(), tipo);
         String descripcion = dto.descripcion() != null && !dto.descripcion().isBlank()
                 ? dto.descripcion().trim() : null;
 
         Habitacion nueva = repo.save(Habitacion.builder()
                 .numero(numero)
                 .piso(dto.piso())
-                .tipo(tipo)
-                .capacidad(dto.capacidad())
-                .precioNoche(dto.precioNoche())
+                .tipoHabitacion(tipo)
+                .precioPersonalizado(precioPersonalizado)
                 .estado(EstadoHabitacion.LIBRE)
                 .descripcion(descripcion)
                 .build());
 
         auditoriaService.registrar("CREAR_HABITACION", "Habitacion", nueva.getId(),
-                "Habitación " + nueva.getNumero() + " creada (" + nueva.getTipo()
+                "Habitación " + nueva.getNumero() + " creada (" + tipo.getNombre()
                         + ", piso " + nueva.getPiso() + ", S/ " + nueva.getPrecioNoche() + ")");
         return HabitacionResponseDTO.from(nueva);
+    }
+
+    /**
+     * Crea un bloque consecutivo de habitaciones en un mismo piso en una sola
+     * transacción atómica (p. ej. 601..608 de tipo Matrimonial en Piso 6).
+     */
+    @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_TIPOS_HABITACION, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
+    })
+    public List<HabitacionResponseDTO> crearEnLote(HabitacionLoteRequestDTO dto) {
+        TipoHabitacion tipo = resolverTipo(dto.tipoHabitacionId());
+        BigDecimal precioPersonalizado = normalizarPrecioOverride(dto.precioPersonalizado(), tipo);
+        String prefijo = dto.prefijo() != null ? dto.prefijo().trim().toUpperCase(Locale.ROOT) : "";
+        String descripcion = dto.descripcion() != null && !dto.descripcion().isBlank()
+                ? dto.descripcion().trim() : null;
+
+        List<String> numeros = new ArrayList<>(dto.cantidad());
+        for (int i = 0; i < dto.cantidad(); i++) {
+            String num = prefijo + (dto.numeroInicial() + i);
+            if (num.length() > 10) {
+                throw new IllegalArgumentException(
+                        "El número generado '" + num + "' excede el máximo de 10 caracteres."
+                );
+            }
+            numeros.add(num);
+        }
+
+        List<Habitacion> existentes = repo.findByNumeroInIgnoreCase(numeros);
+        if (!existentes.isEmpty()) {
+            String duplicados = existentes.stream()
+                    .map(Habitacion::getNumero)
+                    .sorted()
+                    .collect(Collectors.joining(", "));
+            throw new IllegalArgumentException(
+                    "Ya existen habitaciones con los números: " + duplicados + "."
+            );
+        }
+
+        List<Habitacion> porGuardar = numeros.stream()
+                .map(num -> Habitacion.builder()
+                        .numero(num)
+                        .piso(dto.piso())
+                        .tipoHabitacion(tipo)
+                        .precioPersonalizado(precioPersonalizado)
+                        .estado(EstadoHabitacion.LIBRE)
+                        .descripcion(descripcion)
+                        .build())
+                .toList();
+
+        List<Habitacion> guardadas = repo.saveAll(porGuardar);
+        auditoriaService.registrar("CREAR_HABITACIONES_LOTE", "Habitacion", dto.piso(),
+                guardadas.size() + " habitaciones creadas en piso " + dto.piso()
+                        + " (" + numeros.getFirst() + "–" + numeros.getLast()
+                        + ", tipo " + tipo.getNombre() + ")");
+        return guardadas.stream().map(HabitacionResponseDTO::from).toList();
     }
 
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_TIPOS_HABITACION, allEntries = true),
             @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
             @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
     })
@@ -271,27 +329,49 @@ public class HabitacionService {
             );
         }
 
-        TipoHabitacion tipo = parseTipo(dto.tipo());
+        TipoHabitacion nuevoTipo = resolverTipo(dto.tipoHabitacionId());
+        boolean ocupada = h.getEstado() == EstadoHabitacion.OCUPADA
+                || reservaRepo.existsByHabitacionIdAndEstado(id, EstadoReserva.CHECKIN);
+
+        // Protecciones operativas sobre habitaciones con estancia en curso
+        if (ocupada) {
+            if (!Objects.equals(dto.piso(), h.getPiso())) {
+                throw new IllegalStateException(
+                        "No se puede cambiar de piso la habitación " + h.getNumero()
+                                + " mientras tenga una estancia activa."
+                );
+            }
+            int huespedesActivos = reservaRepo.maxHuespedesEnCheckInPorHabitacion(id);
+            if (huespedesActivos > nuevoTipo.getCapacidad()) {
+                throw new IllegalStateException(
+                        "No se puede cambiar al tipo '" + nuevoTipo.getNombre()
+                                + "' (cap. " + nuevoTipo.getCapacidad()
+                                + "): la estancia actual tiene " + huespedesActivos + " huéspedes."
+                );
+            }
+        }
+
+        BigDecimal precioPersonalizado = normalizarPrecioOverride(dto.precioPersonalizado(), nuevoTipo);
         String descripcion = dto.descripcion() != null && !dto.descripcion().isBlank()
                 ? dto.descripcion().trim() : null;
 
         h.setNumero(numero);
         h.setPiso(dto.piso());
-        h.setTipo(tipo);
-        h.setCapacidad(dto.capacidad());
-        h.setPrecioNoche(dto.precioNoche());
+        h.setTipoHabitacion(nuevoTipo);
+        h.setPrecioPersonalizado(precioPersonalizado);
         h.setDescripcion(descripcion);
 
         Habitacion guardada = repo.save(h);
         auditoriaService.registrar("ACTUALIZAR_HABITACION", "Habitacion", guardada.getId(),
-                "Habitación " + guardada.getNumero() + " actualizada (" + guardada.getTipo()
-                        + ", cap. " + guardada.getCapacidad() + ", S/ " + guardada.getPrecioNoche() + ")");
+                "Habitación " + guardada.getNumero() + " actualizada (" + nuevoTipo.getNombre()
+                        + ", piso " + guardada.getPiso() + ", S/ " + guardada.getPrecioNoche() + ")");
         return HabitacionResponseDTO.from(guardada);
     }
 
     @Transactional
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_TIPOS_HABITACION, allEntries = true),
             @CacheEvict(value = CacheConfig.CACHE_HABITACIONES_TIPO, allEntries = true),
             @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
     })
@@ -311,13 +391,22 @@ public class HabitacionService {
                 "Habitación " + h.getNumero() + " eliminada del inventario");
     }
 
-    private static TipoHabitacion parseTipo(String valor) {
-        try {
-            return TipoHabitacion.valueOf(valor.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException(
-                    "Tipo de habitación inválido: debe ser SIMPLE, DOBLE, SUITE o FAMILIAR."
-            );
+    private TipoHabitacion resolverTipo(Integer tipoId) {
+        return tipoRepo.findById(tipoId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Tipo de habitación no encontrado: " + tipoId));
+    }
+
+    /**
+     * Si el precio personalizado es nulo o coincide exactamente con el precio base del tipo,
+     * se guarda como NULL para que la habitación herede futuros ajustes de tarifa del tipo.
+     */
+    private static BigDecimal normalizarPrecioOverride(BigDecimal raw, TipoHabitacion tipo) {
+        if (raw == null) return null;
+        BigDecimal escalado = raw.setScale(2, RoundingMode.HALF_UP);
+        if (tipo.getPrecioBase() != null && escalado.compareTo(tipo.getPrecioBase()) == 0) {
+            return null;
         }
+        return escalado;
     }
 }

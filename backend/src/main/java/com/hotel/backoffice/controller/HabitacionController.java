@@ -1,5 +1,6 @@
 package com.hotel.backoffice.controller;
 
+import com.hotel.backoffice.dto.request.HabitacionLoteRequestDTO;
 import com.hotel.backoffice.dto.request.HabitacionRequestDTO;
 import com.hotel.backoffice.dto.response.HabitacionOperacionDTO;
 import com.hotel.backoffice.dto.response.HabitacionResponseDTO;
@@ -50,6 +51,13 @@ public class HabitacionController {
     @ResponseStatus(HttpStatus.CREATED)
     public HabitacionResponseDTO crear(@Valid @RequestBody HabitacionRequestDTO dto) {
         return service.crear(dto);
+    }
+
+    @PostMapping("/lote")
+    @PreAuthorize("hasRole('ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<HabitacionResponseDTO> crearEnLote(@Valid @RequestBody HabitacionLoteRequestDTO dto) {
+        return service.crearEnLote(dto);
     }
 
     @PutMapping("/{id}")

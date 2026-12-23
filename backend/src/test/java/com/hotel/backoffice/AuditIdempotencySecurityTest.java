@@ -6,11 +6,12 @@ import com.hotel.backoffice.dto.request.UsuarioUpdateDTO;
 import com.hotel.backoffice.entity.Auditoria;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.repository.AuditoriaRepository;
 import com.hotel.backoffice.repository.HabitacionRepository;
+import com.hotel.backoffice.repository.TipoHabitacionRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.LoginRateLimiter;
 import com.hotel.backoffice.service.HabitacionService;
@@ -53,6 +54,9 @@ class AuditIdempotencySecurityTest {
 
     @Autowired
     private HabitacionRepository habitacionRepo;
+
+    @Autowired
+    private TipoHabitacionRepository tipoRepo;
 
     @Autowired
     private AuditoriaRepository auditoriaRepo;
@@ -126,12 +130,14 @@ class AuditIdempotencySecurityTest {
     @DisplayName("P2-02: Registra auditoría en cambio de estado de habitación")
     @WithMockUser(username = "admin_auditor", roles = "ADMIN")
     void registraAuditoriaEnCambioEstadoHabitacion() {
+        TipoHabitacion tipo = tipoRepo.findByNombreIgnoreCase("Simple")
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre("Simple").capacidad(2).precioBase(BigDecimal.valueOf(100.0)).build()));
+
         Habitacion hab = habitacionRepo.save(Habitacion.builder()
                 .numero("999A")
                 .piso(9)
-                .tipo(TipoHabitacion.SIMPLE)
-                .capacidad(2)
-                .precioNoche(BigDecimal.valueOf(100.0))
+                .tipoHabitacion(tipo)
                 .estado(EstadoHabitacion.LIBRE)
                 .build());
 

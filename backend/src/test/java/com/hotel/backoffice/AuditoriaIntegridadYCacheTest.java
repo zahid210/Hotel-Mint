@@ -3,7 +3,6 @@ package com.hotel.backoffice;
 import com.hotel.backoffice.config.CacheConfig;
 import com.hotel.backoffice.entity.*;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Huesped.TipoDocumento;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.entity.Usuario.Rol;
@@ -45,6 +44,7 @@ class AuditoriaIntegridadYCacheTest {
     @Autowired private JsonMapper jsonMapper;
     @Autowired private CacheManager cacheManager;
     @Autowired private HabitacionRepository habitacionRepo;
+    @Autowired private TipoHabitacionRepository tipoRepo;
     @Autowired private HuespedRepository huespedRepo;
     @Autowired private UsuarioRepository usuarioRepo;
     @Autowired private ReservaRepository reservaRepo;
@@ -62,12 +62,14 @@ class AuditoriaIntegridadYCacheTest {
     }
 
     private Habitacion crearHab(EstadoHabitacion estado, double precio) {
+        TipoHabitacion tipo = tipoRepo.findByNombreIgnoreCase("Doble")
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre("Doble").capacidad(2).precioBase(BigDecimal.valueOf(120.0)).build()));
         return habitacionRepo.save(Habitacion.builder()
                 .numero("A" + (System.nanoTime() % 1_000_000))
                 .piso(1)
-                .tipo(TipoHabitacion.DOBLE)
-                .capacidad(2)
-                .precioNoche(BigDecimal.valueOf(precio))
+                .tipoHabitacion(tipo)
+                .precioPersonalizado(BigDecimal.valueOf(precio))
                 .estado(estado)
                 .build());
     }

@@ -20,17 +20,17 @@ import java.util.UUID;
 public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
 
     @Override
-    @EntityGraph(attributePaths = {"habitacion", "huesped"})
+    @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     Optional<Reserva> findById(UUID id);
 
-    @EntityGraph(attributePaths = {"habitacion", "huesped"})
+    @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     List<Reserva> findAllByOrderByFechaEntradaDesc();
 
     @Override
-    @EntityGraph(attributePaths = {"habitacion", "huesped"})
+    @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     Page<Reserva> findAll(Pageable pageable);
 
-    @EntityGraph(attributePaths = {"habitacion", "huesped"})
+    @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     Optional<Reserva> findByIdAndEstado(UUID id, EstadoReserva estado);
 
     boolean existsByHabitacionId(Integer habitacionId);
@@ -38,14 +38,31 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
     boolean existsByHabitacionIdAndEstadoAndFechaSalidaBefore(
             Integer habitacionId, EstadoReserva estado, LocalDate fecha);
 
+    @Query("""
+        SELECT COALESCE(MAX(r.numHuespedes), 0)
+        FROM Reserva r
+        WHERE r.habitacion.id = :habId
+          AND r.estado = com.hotel.backoffice.entity.Reserva.EstadoReserva.CHECKIN
+    """)
+    int maxHuespedesEnCheckInPorHabitacion(@Param("habId") Integer habId);
+
+    @Query("""
+        SELECT COALESCE(MAX(r.numHuespedes), 0)
+        FROM Reserva r
+        WHERE r.habitacion.tipoHabitacion.id = :tipoId
+          AND r.estado = com.hotel.backoffice.entity.Reserva.EstadoReserva.CHECKIN
+    """)
+    int maxHuespedesEnCheckInPorTipo(@Param("tipoId") Integer tipoId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT r FROM Reserva r JOIN FETCH r.habitacion JOIN FETCH r.huesped WHERE r.id = :id")
+    @Query("SELECT r FROM Reserva r JOIN FETCH r.habitacion h JOIN FETCH h.tipoHabitacion JOIN FETCH r.huesped WHERE r.id = :id")
     Optional<Reserva> findWithLockById(@Param("id") UUID id);
 
     // --- Antes de crear una reserva: evitar solapamiento de fechas ---
     @Query("""
         SELECT r FROM Reserva r
-        JOIN FETCH r.habitacion
+        JOIN FETCH r.habitacion h
+        JOIN FETCH h.tipoHabitacion
         JOIN FETCH r.huesped
         WHERE r.habitacion.id = :habId
           AND r.estado NOT IN ('CHECKOUT','CANCELADA')
@@ -59,17 +76,18 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
     );
 
     // --- Filtrar por estado (Ej: ver solo las 'CONFIRMADA') ---
-    @EntityGraph(attributePaths = {"habitacion", "huesped"})
+    @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     List<Reserva> findByEstadoOrderByFechaEntradaDesc(EstadoReserva estado);
 
-    @EntityGraph(attributePaths = {"habitacion", "huesped"})
+    @EntityGraph(attributePaths = {"habitacion", "habitacion.tipoHabitacion", "huesped"})
     Page<Reserva> findByEstado(EstadoReserva estado, Pageable pageable);
 
     // Reservas relevantes para el tablero: las que están en hotel y las
     // confirmadas que aún no han terminado. Evita cargar todo el histórico.
     @Query("""
         SELECT r FROM Reserva r
-        JOIN FETCH r.habitacion
+        JOIN FETCH r.habitacion h
+        JOIN FETCH h.tipoHabitacion
         JOIN FETCH r.huesped
         WHERE r.estado = 'CHECKIN'
            OR (r.estado = 'CONFIRMADA' AND r.fechaSalida >= :hoy)
@@ -83,6 +101,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
         value = """
             SELECT r FROM Reserva r
             JOIN FETCH r.habitacion h
+            JOIN FETCH h.tipoHabitacion
             JOIN FETCH r.huesped hu
             WHERE (:sinEstados = true OR r.estado IN :estados)
               AND (:q = '' OR LOWER(hu.nombre) LIKE :q ESCAPE '\\'
@@ -119,7 +138,8 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
     // --- Reportes: incluye late checkouts cuyo checkoutReal cae en el período (sin cargar huesped innecesariamente) ---
     @Query("""
         SELECT r FROM Reserva r
-        JOIN FETCH r.habitacion
+        JOIN FETCH r.habitacion h
+        JOIN FETCH h.tipoHabitacion
         WHERE r.estado <> 'CANCELADA'
           AND r.fechaEntrada <= :fin
           AND (r.fechaSalida >= :inicio OR (r.checkoutReal IS NOT NULL AND r.checkoutReal >= :inicioDt))

@@ -74,7 +74,7 @@ export function FormActions({
     texto,
     textoGuardando,
     minAncho = '',
-    submit = false,
+    submit,
 }: {
     onCancelar: () => void
     onGuardar?: () => void
@@ -84,18 +84,26 @@ export function FormActions({
     minAncho?: string
     submit?: boolean
 }) {
+    // Si no se pasa onGuardar, el botón siempre actúa como submit del <form>
+    // evitando botones muertos por olvidar la prop `submit`.
+    const esSubmit = submit ?? !onGuardar
     return (
         <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onCancelar} className="t-btn-ghost">
+            <button
+                type="button"
+                onClick={onCancelar}
+                disabled={guardando}
+                className="t-btn-ghost disabled:opacity-40"
+            >
                 Cancelar
             </button>
             <button
-                type={submit ? 'submit' : 'button'}
-                onClick={submit ? undefined : onGuardar}
+                type={esSubmit ? 'submit' : 'button'}
+                onClick={esSubmit ? undefined : onGuardar}
                 disabled={guardando}
                 className={`t-btn-primary ${minAncho}`}
             >
-                {guardando ? (textoGuardando ?? texto) : texto}
+                {guardando ? (textoGuardando ?? 'Guardando...') : texto}
             </button>
         </div>
     )

@@ -16,21 +16,14 @@ public record HabitacionRequestDTO(
         @Max(value = 99, message = "El piso máximo es 99")
         Integer piso,
 
-        @NotBlank(message = "El tipo de habitación es obligatorio")
-        @Pattern(regexp = "SIMPLE|DOBLE|SUITE|FAMILIAR", flags = Pattern.Flag.CASE_INSENSITIVE,
-                 message = "El tipo debe ser SIMPLE, DOBLE, SUITE o FAMILIAR")
-        String tipo,
+        @NotNull(message = "El tipo de habitación es obligatorio")
+        Integer tipoHabitacionId,
 
-        @NotNull(message = "La capacidad es obligatoria")
-        @Min(value = 1, message = "La capacidad mínima es 1")
-        @Max(value = 10, message = "La capacidad máxima es 10")
-        Integer capacidad,
-
-        @NotNull(message = "El precio por noche es obligatorio")
-        @DecimalMin(value = "0.01", message = "El precio debe ser mayor que cero")
-        @DecimalMax(value = "99999999.99", message = "El precio excede el máximo permitido")
-        @Digits(integer = 8, fraction = 2, message = "El precio debe tener como máximo 8 enteros y 2 decimales")
-        BigDecimal precioNoche,
+        // Opcional: si es null, hereda automáticamente la tarifa base del tipo.
+        @DecimalMin(value = "0.01", message = "La tarifa personalizada debe ser mayor que cero")
+        @DecimalMax(value = "99999999.99", message = "La tarifa personalizada excede el máximo permitido")
+        @Digits(integer = 8, fraction = 2, message = "La tarifa personalizada debe tener como máximo 8 enteros y 2 decimales")
+        BigDecimal precioPersonalizado,
 
         @Size(max = 255, message = "La descripción no puede exceder 255 caracteres")
         String descripcion

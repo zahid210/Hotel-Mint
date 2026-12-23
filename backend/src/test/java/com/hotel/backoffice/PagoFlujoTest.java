@@ -5,16 +5,17 @@ import com.hotel.backoffice.dto.response.CuentaReservaDTO;
 import com.hotel.backoffice.dto.response.PagoResponseDTO;
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Huesped;
 import com.hotel.backoffice.entity.Huesped.TipoDocumento;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.HuespedRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
+import com.hotel.backoffice.repository.TipoHabitacionRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.service.PagoService;
 import org.junit.jupiter.api.DisplayName;
@@ -44,17 +45,24 @@ class PagoFlujoTest {
     private HabitacionRepository habitacionRepo;
 
     @Autowired
+    private TipoHabitacionRepository tipoRepo;
+
+    @Autowired
     private HuespedRepository huespedRepo;
 
     @Autowired
     private UsuarioRepository usuarioRepo;
 
     private Reserva crearReservaDemo() {
+        TipoHabitacion tipo = tipoRepo.findByNombreIgnoreCase("Simple")
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre("Simple").capacidad(2).precioBase(BigDecimal.valueOf(100.00)).build()));
+
         Habitacion hab = habitacionRepo.save(Habitacion.builder()
                 .numero("P" + (System.nanoTime() % 1000000))
                 .piso(1)
-                .tipo(TipoHabitacion.SIMPLE)
-                .precioNoche(BigDecimal.valueOf(100.00))
+                .tipoHabitacion(tipo)
+                .precioPersonalizado(BigDecimal.valueOf(100.00))
                 .estado(EstadoHabitacion.OCUPADA)
                 .build());
 

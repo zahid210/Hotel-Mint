@@ -68,8 +68,8 @@ public class ReporteService {
                 ? habitacionService.contarPorTipo()
                 : habitacionRepo.countPorTipo().stream()
                         .collect(Collectors.toMap(
-                                fila -> ((Enum<?>) fila[0]).name(),
-                                fila -> (Long) fila[1]
+                                fila -> String.valueOf(fila[0]),
+                                fila -> ((Number) fila[1]).longValue()
                         ));
         int totalHabs = (int) habsPorTipo.values().stream().mapToLong(Long::longValue).sum();
         int diasPeriodo = (int) spanDias;
@@ -274,12 +274,12 @@ public class ReporteService {
             long noches = calculos.get(r.getId()).nochesEnPeriodo();
             if (noches == 0) continue;
 
-            String tipo = r.getHabitacion().getTipo().name();
+            String tipo = r.getHabitacion().getTipoNombre();
             nochesOcupPorTipo.merge(tipo, noches, Long::sum);
         }
 
         Map<String, List<Reserva>> porTipo = facturadas.stream()
-                .collect(Collectors.groupingBy(r -> r.getHabitacion().getTipo().name()));
+                .collect(Collectors.groupingBy(r -> r.getHabitacion().getTipoNombre()));
 
         Set<String> tipos = new LinkedHashSet<>(porTipo.keySet());
         tipos.addAll(nochesOcupPorTipo.keySet());
@@ -342,7 +342,7 @@ public class ReporteService {
 
                     return new HabitacionTop(
                             primera.getHabitacion().getNumero(),
-                            primera.getHabitacion().getTipo().name(),
+                            primera.getHabitacion().getTipoNombre(),
                             lista.size(),
                             noches,
                             ingreso.setScale(2, RoundingMode.HALF_UP)

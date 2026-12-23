@@ -1,5 +1,6 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatSoles, normalizarTexto } from '@/lib/format'
+import { validarMontoObligatorio } from '@/lib/validacionMonto'
 import { useAuthStore } from '@/store/useAuthStore'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
@@ -110,14 +111,12 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
         e.preventDefault()
         if (guardando) return
         const nombre = form.nombre.trim()
-        const precio = Number(precioInput)
         if (!nombre) return setErrorForm('El nombre del producto es obligatorio')
-        if (!Number.isFinite(precio) || precio <= 0 || precio > 99999999.99) {
-            return setErrorForm('El precio debe ser mayor a 0 y válido')
+        const precioRes = validarMontoObligatorio(precioInput, 'El precio')
+        if (precioRes.error || precioRes.valor == null) {
+            return setErrorForm(precioRes.error ?? 'El precio es inválido')
         }
-        if (Math.round(precio * 100) !== precio * 100) {
-            return setErrorForm('El precio debe tener como máximo 2 decimales')
-        }
+        const precio = precioRes.valor
 
         setGuardando(true)
         setErrorForm(null)
@@ -272,9 +271,9 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
             <Modal
                 abierto={modalAbierto}
                 titulo={editando ? 'Editar producto' : 'Nuevo producto'}
-                onCerrar={() => setModalAbierto(false)}
+                onCerrar={() => { if (!guardando) setModalAbierto(false) }}
             >
-                <form onSubmit={e => void guardar(e)} className="space-y-4">
+                <form noValidate onSubmit={e => void guardar(e)} className="space-y-4">
                     <div>
                         <label className="t-label" htmlFor="mi-nombre">
                             Nombre del producto *

@@ -38,7 +38,7 @@ public record HabitacionOperacionDTO(
                 h.getId(),
                 h.getNumero(),
                 h.getPiso(),
-                h.getTipo().name(),
+                h.getTipoNombre(),
                 h.getCapacidad(),
                 h.getEstado().name(),
                 h.getDescripcion(),

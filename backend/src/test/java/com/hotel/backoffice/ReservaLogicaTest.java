@@ -2,6 +2,7 @@ package com.hotel.backoffice;
 
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Reserva;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -19,7 +20,8 @@ class ReservaLogicaTest {
     private Reserva reserva(LocalTime horaEntrada, LocalTime horaSalida) {
         return Reserva.builder()
                 .habitacion(Habitacion.builder()
-                        .precioNoche(BigDecimal.valueOf(100))
+                        .tipoHabitacion(TipoHabitacion.builder()
+                                .nombre("Simple").capacidad(2).precioBase(BigDecimal.valueOf(100)).build())
                         .build())
                 .fechaEntrada(ENTRADA)
                 .fechaSalida(SALIDA)
@@ -31,7 +33,8 @@ class ReservaLogicaTest {
     private Reserva reservaConCheckout(LocalDateTime checkout) {
         Reserva reserva = Reserva.builder()
                 .habitacion(Habitacion.builder()
-                        .precioNoche(BigDecimal.valueOf(100))
+                        .tipoHabitacion(TipoHabitacion.builder()
+                                .nombre("Simple").capacidad(2).precioBase(BigDecimal.valueOf(100)).build())
                         .build())
                 .fechaEntrada(LocalDate.of(2026, 3, 14))
                 .fechaSalida(LocalDate.of(2026, 3, 16))

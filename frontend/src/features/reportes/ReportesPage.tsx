@@ -159,20 +159,33 @@ export function ReportesPage({ activa = true }: Props) {
         prevActivaRef.current = activa
     }, [activa, periodo, fechaIni, fechaFin, cargar])
 
-    const handleCustom = () => {
-        if (!fechaIni || !fechaFin) return
+    const validarCustom = (): boolean => {
+        if (!fechaIni || !fechaFin) {
+            setError('Selecciona fecha de inicio y fin para el reporte personalizado.')
+            return false
+        }
         if (fechaIni > fechaFin) {
             setError('La fecha de inicio no puede ser posterior a la fecha de fin.')
-            return
+            return false
         }
         const dias = Math.floor(
             (new Date(fechaFin).getTime() - new Date(fechaIni).getTime()) / 86400000
         ) + 1
         if (dias > 366) {
             setError('El rango máximo permitido para reportes es de 366 días.')
-            return
+            return false
         }
+        return true
+    }
+
+    const handleCustom = () => {
+        if (!validarCustom()) return
         void cargar('custom', fechaIni, fechaFin)
+    }
+
+    const handleRefresh = () => {
+        if (periodo === 'custom' && !validarCustom()) return
+        return cargar(periodo, fechaIni, fechaFin, true)
     }
 
     // ── Render ────────────────────────────────────────────────
@@ -227,7 +240,7 @@ export function ReportesPage({ activa = true }: Props) {
                 )}
 
                 <RefreshButton
-                    onClick={() => cargar(periodo, fechaIni, fechaFin, true)}
+                    onClick={handleRefresh}
                     cargando={refrescando}
                     ariaLabel="Actualizar reporte"
                     titulo="Actualizar reporte"

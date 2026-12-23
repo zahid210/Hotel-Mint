@@ -4,20 +4,30 @@ import com.hotel.backoffice.entity.Habitacion;
 import java.math.BigDecimal;
 
 public record HabitacionResponseDTO(
-        Integer id,
-        String numero,
-        Integer piso,
-        String tipo,
-        Integer capacidad,
+        Integer    id,
+        String     numero,
+        Integer    piso,
+        Integer    tipoHabitacionId,
+        String     tipo,
+        Integer    capacidad,
         BigDecimal precioNoche,
-        String estado,
-        String descripcion
+        BigDecimal precioBaseTipo,
+        BigDecimal precioPersonalizado,
+        String     estado,
+        String     descripcion
 ) {
     public static HabitacionResponseDTO from(Habitacion h) {
         return new HabitacionResponseDTO(
-                h.getId(), h.getNumero(), h.getPiso(),
-                h.getTipo().name(), h.getCapacidad(),
-                h.getPrecioNoche(), h.getEstado().name(),
+                h.getId(),
+                h.getNumero(),
+                h.getPiso(),
+                h.getTipoHabitacion() != null ? h.getTipoHabitacion().getId() : null,
+                h.getTipoNombre(),
+                h.getCapacidad(),
+                h.getPrecioNoche(),
+                h.getPrecioBaseTipo(),
+                h.getPrecioPersonalizado(),
+                h.getEstado().name(),
                 h.getDescripcion()
         );
     }

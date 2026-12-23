@@ -3,7 +3,6 @@ package com.hotel.backoffice;
 import com.hotel.backoffice.config.SesionLimpiezaTask;
 import com.hotel.backoffice.entity.*;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.Huesped.TipoDocumento;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.entity.Usuario.Rol;
@@ -42,6 +41,7 @@ class MenuPedidoYReporteIntegracionTest {
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper jsonMapper;
     @Autowired private HabitacionRepository habitacionRepo;
+    @Autowired private TipoHabitacionRepository tipoRepo;
     @Autowired private HuespedRepository huespedRepo;
     @Autowired private UsuarioRepository usuarioRepo;
     @Autowired private ReservaRepository reservaRepo;
@@ -61,12 +61,14 @@ class MenuPedidoYReporteIntegracionTest {
     }
 
     private Habitacion crearHabitacion(EstadoHabitacion estado, double precio) {
+        TipoHabitacion tipo = tipoRepo.findByNombreIgnoreCase("Doble")
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre("Doble").capacidad(2).precioBase(BigDecimal.valueOf(120.0)).build()));
         return habitacionRepo.save(Habitacion.builder()
                 .numero("T" + (System.nanoTime() % 1000000))
                 .piso(2)
-                .tipo(TipoHabitacion.DOBLE)
-                .capacidad(2)
-                .precioNoche(BigDecimal.valueOf(precio))
+                .tipoHabitacion(tipo)
+                .precioPersonalizado(BigDecimal.valueOf(precio))
                 .estado(estado)
                 .build());
     }
@@ -221,7 +223,7 @@ class MenuPedidoYReporteIntegracionTest {
         String reservaId = jsonMapper.readTree(created.getResponse().getContentAsString()).get("id").asString();
 
         // H-16: cambiar precio de la habitación no debe alterar el total de la reserva existente
-        hab.setPrecioNoche(BigDecimal.valueOf(250.00));
+        hab.setPrecioPersonalizado(BigDecimal.valueOf(250.00));
         habitacionRepo.save(hab);
         mvc.perform(get("/api/v1/reservas/{id}", reservaId))
                 .andExpect(status().isOk())

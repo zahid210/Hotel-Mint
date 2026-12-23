@@ -23,16 +23,14 @@ public class Habitacion {
     @Column(nullable = false)
     private Integer piso;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 20)
-    private TipoHabitacion tipo;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tipo_habitacion_id", nullable = false)
+    private TipoHabitacion tipoHabitacion;
 
-    @Column(nullable = false)
-    @Builder.Default
-    private Integer capacidad = 2;
-
-    @Column(name = "precio_noche", nullable = false, precision = 10, scale = 2)
-    private BigDecimal precioNoche;
+    // Tarifa personalizada opcional para habitaciones con característica especial
+    // (p. ej. vista panorámica o terraza). Si es null, hereda tipoHabitacion.precioBase.
+    @Column(name = "precio_personalizado", precision = 10, scale = 2)
+    private BigDecimal precioPersonalizado;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -41,16 +39,17 @@ public class Habitacion {
 
     private String descripcion;
 
-    @Column(name = "created_at", updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    @Column(name = "updated_at")
+    @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
     @PrePersist
     protected void onCreate() {
-        this.createdAt = LocalDateTime.now();
-        this.updatedAt = LocalDateTime.now();
+        LocalDateTime ahora = LocalDateTime.now();
+        this.createdAt = ahora;
+        this.updatedAt = ahora;
     }
 
     @PreUpdate
@@ -58,11 +57,27 @@ public class Habitacion {
         this.updatedAt = LocalDateTime.now();
     }
 
-    public enum EstadoHabitacion {
-        LIBRE, OCUPADA, MANTENIMIENTO, LIMPIEZA
+    /** Nombre comercial del tipo asignado. */
+    public String getTipoNombre() {
+        return tipoHabitacion != null ? tipoHabitacion.getNombre() : "";
     }
 
-    public enum TipoHabitacion {
-        SIMPLE, DOBLE, SUITE, FAMILIAR
+    /** Capacidad máxima heredada del tipo de habitación. */
+    public Integer getCapacidad() {
+        return tipoHabitacion != null ? tipoHabitacion.getCapacidad() : 1;
+    }
+
+    /** Tarifa efectiva por noche: personalizada si existe, o tarifa base del tipo. */
+    public BigDecimal getPrecioNoche() {
+        if (precioPersonalizado != null) return precioPersonalizado;
+        return tipoHabitacion != null ? tipoHabitacion.getPrecioBase() : BigDecimal.ZERO;
+    }
+
+    public BigDecimal getPrecioBaseTipo() {
+        return tipoHabitacion != null ? tipoHabitacion.getPrecioBase() : BigDecimal.ZERO;
+    }
+
+    public enum EstadoHabitacion {
+        LIBRE, OCUPADA, MANTENIMIENTO, LIMPIEZA
     }
 }

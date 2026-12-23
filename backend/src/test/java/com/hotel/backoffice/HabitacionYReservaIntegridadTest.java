@@ -5,6 +5,7 @@ import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
 import com.hotel.backoffice.entity.Pedido;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.PedidoRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
@@ -96,10 +97,15 @@ class HabitacionYReservaIntegridadTest {
         );
     }
 
+    private static TipoHabitacion tipoSimple(double precio) {
+        return TipoHabitacion.builder().id(1).nombre("Simple").capacidad(2)
+                .precioBase(BigDecimal.valueOf(precio)).build();
+    }
+
     @Test
     void personalLimpiezaPuedePasarDeLimpiezaALibre() {
         autenticarComo("ROLE_LIMPIEZA");
-        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.LIMPIEZA).precioNoche(BigDecimal.valueOf(100)).tipo(Habitacion.TipoHabitacion.SIMPLE).build();
+        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.LIMPIEZA).tipoHabitacion(tipoSimple(100)).build();
         when(habitRepo.findWithLockById(1)).thenReturn(Optional.of(hab));
 
         var resp = habitacionService.cambiarEstado(1, "LIBRE");
@@ -110,7 +116,7 @@ class HabitacionYReservaIntegridadTest {
     @Test
     void personalLimpiezaPuedeReportarMantenimientoDesdeLimpieza() {
         autenticarComo("ROLE_LIMPIEZA");
-        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.LIMPIEZA).precioNoche(BigDecimal.valueOf(100)).tipo(Habitacion.TipoHabitacion.SIMPLE).build();
+        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.LIMPIEZA).tipoHabitacion(tipoSimple(100)).build();
         when(habitRepo.findWithLockById(1)).thenReturn(Optional.of(hab));
 
         var resp = habitacionService.cambiarEstado(1, "MANTENIMIENTO");
@@ -125,9 +131,7 @@ class HabitacionYReservaIntegridadTest {
                 .id(1)
                 .numero("106")
                 .piso(1)
-                .tipo(Habitacion.TipoHabitacion.SIMPLE)
-                .capacidad(2)
-                .precioNoche(BigDecimal.valueOf(80))
+                .tipoHabitacion(tipoSimple(80))
                 .estado(EstadoHabitacion.LIMPIEZA)
                 .build();
 
@@ -156,7 +160,7 @@ class HabitacionYReservaIntegridadTest {
     @Test
     void checkOutBloqueadoSiExistenPedidosPendientes() {
         UUID reservaId = UUID.randomUUID();
-        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.OCUPADA).precioNoche(BigDecimal.valueOf(100)).tipo(Habitacion.TipoHabitacion.SIMPLE).build();
+        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.OCUPADA).tipoHabitacion(tipoSimple(100)).build();
         Reserva reserva = Reserva.builder()
                 .id(reservaId)
                 .habitacion(hab)
@@ -178,7 +182,7 @@ class HabitacionYReservaIntegridadTest {
     @Test
     void checkOutExitosoSiNoHayPedidosPendientes() {
         UUID reservaId = UUID.randomUUID();
-        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.OCUPADA).precioNoche(BigDecimal.valueOf(100)).tipo(Habitacion.TipoHabitacion.SIMPLE).build();
+        Habitacion hab = Habitacion.builder().id(1).numero("101").estado(EstadoHabitacion.OCUPADA).tipoHabitacion(tipoSimple(100)).build();
         com.hotel.backoffice.entity.Huesped huesped = com.hotel.backoffice.entity.Huesped.builder()
                 .nombre("Juan").apellido("Pérez").nroDocumento("12345678").tipoDocumento(com.hotel.backoffice.entity.Huesped.TipoDocumento.DNI).build();
 
@@ -209,8 +213,7 @@ class HabitacionYReservaIntegridadTest {
                 .id(1)
                 .numero("101")
                 .estado(EstadoHabitacion.LIMPIEZA)
-                .precioNoche(BigDecimal.valueOf(100))
-                .tipo(Habitacion.TipoHabitacion.SIMPLE)
+                .tipoHabitacion(tipoSimple(100))
                 .build();
 
         Reserva reserva = Reserva.builder()

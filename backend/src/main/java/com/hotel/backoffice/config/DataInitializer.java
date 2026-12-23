@@ -2,12 +2,13 @@ package com.hotel.backoffice.config;
 
 import com.hotel.backoffice.entity.Habitacion;
 import com.hotel.backoffice.entity.Habitacion.EstadoHabitacion;
-import com.hotel.backoffice.entity.Habitacion.TipoHabitacion;
 import com.hotel.backoffice.entity.MenuItem;
+import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.MenuItemRepository;
+import com.hotel.backoffice.repository.TipoHabitacionRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.PasswordPolicy;
 import lombok.RequiredArgsConstructor;
@@ -28,10 +29,11 @@ import java.util.Locale;
 @RequiredArgsConstructor
 public class DataInitializer implements CommandLineRunner {
 
-    private final HabitacionRepository habitRepo;
-    private final UsuarioRepository    usuarioRepo;
-    private final MenuItemRepository   menuRepo;
-    private final PasswordEncoder      encoder;
+    private final HabitacionRepository     habitRepo;
+    private final TipoHabitacionRepository tipoRepo;
+    private final UsuarioRepository        usuarioRepo;
+    private final MenuItemRepository       menuRepo;
+    private final PasswordEncoder          encoder;
 
     @Value("${app.admin.username:admin}")   private String adminUsername;
     @Value("${app.admin.nombre:Zahid Matos}") private String adminNombre;
@@ -44,66 +46,82 @@ public class DataInitializer implements CommandLineRunner {
         seedAdmin();
     }
 
-    // ── Habitaciones (50, piso 1-5) ────────────────────────────
+    // ── Tipos base y habitaciones iniciales (50, piso 1-5) ─────
     private void seedHabitaciones() {
+        TipoHabitacion simple   = asegurarTipo("Simple",   2,  80.00, "Habitación estándar individual o pareja");
+        TipoHabitacion doble    = asegurarTipo("Doble",    4, 120.00, "Habitación amplia con dos camas");
+        TipoHabitacion familiar = asegurarTipo("Familiar", 6, 180.00, "Habitación espaciosa para grupos o familias");
+        TipoHabitacion suite    = asegurarTipo("Suite",    2, 250.00, "Habitación superior con mayor confort");
+
         if (habitRepo.count() > 0) return;
 
         habitRepo.saveAll(List.of(
-                hab("101", 1, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("102", 1, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("103", 1, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("104", 1, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("105", 1, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("106", 1, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("107", 1, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("108", 1, TipoHabitacion.SUITE,    2, 250.00),
-                hab("109", 1, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("110", 1, TipoHabitacion.SIMPLE,   2,  80.00),
+                hab("101", 1, simple,   null),
+                hab("102", 1, simple,   null),
+                hab("103", 1, doble,    null),
+                hab("104", 1, doble,    null),
+                hab("105", 1, familiar, null),
+                hab("106", 1, simple,   null),
+                hab("107", 1, doble,    null),
+                hab("108", 1, suite,    null),
+                hab("109", 1, familiar, null),
+                hab("110", 1, simple,   null),
 
-                hab("201", 2, TipoHabitacion.SUITE,    2, 250.00),
-                hab("202", 2, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("203", 2, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("204", 2, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("205", 2, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("206", 2, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("207", 2, TipoHabitacion.SUITE,    2, 250.00),
-                hab("208", 2, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("209", 2, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("210", 2, TipoHabitacion.SIMPLE,   2,  80.00),
+                hab("201", 2, suite,    null),
+                hab("202", 2, simple,   null),
+                hab("203", 2, doble,    null),
+                hab("204", 2, familiar, null),
+                hab("205", 2, doble,    null),
+                hab("206", 2, simple,   null),
+                hab("207", 2, suite,    null),
+                hab("208", 2, doble,    null),
+                hab("209", 2, familiar, null),
+                hab("210", 2, simple,   null),
 
-                hab("301", 3, TipoHabitacion.SUITE,    2, 250.00),
-                hab("302", 3, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("303", 3, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("304", 3, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("305", 3, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("306", 3, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("307", 3, TipoHabitacion.SUITE,    2, 250.00),
-                hab("308", 3, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("309", 3, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("310", 3, TipoHabitacion.DOBLE,    4, 120.00),
+                hab("301", 3, suite,    null),
+                hab("302", 3, simple,   null),
+                hab("303", 3, doble,    null),
+                hab("304", 3, familiar, null),
+                hab("305", 3, simple,   null),
+                hab("306", 3, doble,    null),
+                hab("307", 3, suite,    null),
+                hab("308", 3, simple,   null),
+                hab("309", 3, familiar, null),
+                hab("310", 3, doble,    null),
 
-                hab("401", 4, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("402", 4, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("403", 4, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("404", 4, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("405", 4, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("406", 4, TipoHabitacion.SUITE,    2, 250.00),
-                hab("407", 4, TipoHabitacion.SIMPLE,   2,  80.00),
-                hab("408", 4, TipoHabitacion.DOBLE,    4, 120.00),
-                hab("409", 4, TipoHabitacion.FAMILIAR, 6, 180.00),
-                hab("410", 4, TipoHabitacion.SUITE,    2, 250.00),
+                hab("401", 4, simple,   null),
+                hab("402", 4, simple,   null),
+                hab("403", 4, doble,    null),
+                hab("404", 4, doble,    null),
+                hab("405", 4, familiar, null),
+                hab("406", 4, suite,    null),
+                hab("407", 4, simple,   null),
+                hab("408", 4, doble,    null),
+                hab("409", 4, familiar, null),
+                hab("410", 4, suite,    null),
 
-                hab("501", 5, TipoHabitacion.SUITE,    2, 280.00),
-                hab("502", 5, TipoHabitacion.SUITE,    2, 280.00),
-                hab("503", 5, TipoHabitacion.FAMILIAR, 6, 200.00),
-                hab("504", 5, TipoHabitacion.FAMILIAR, 6, 200.00),
-                hab("505", 5, TipoHabitacion.DOBLE,    4, 140.00),
-                hab("506", 5, TipoHabitacion.DOBLE,    4, 140.00),
-                hab("507", 5, TipoHabitacion.SIMPLE,   2,  90.00),
-                hab("508", 5, TipoHabitacion.SIMPLE,   2,  90.00),
-                hab("509", 5, TipoHabitacion.SUITE,    2, 280.00),
-                hab("510", 5, TipoHabitacion.SUITE,    2, 280.00)
+                // Piso 5: vista panorámica (tarifa personalizada opcional)
+                hab("501", 5, suite,    280.00),
+                hab("502", 5, suite,    280.00),
+                hab("503", 5, familiar, 200.00),
+                hab("504", 5, familiar, 200.00),
+                hab("505", 5, doble,    140.00),
+                hab("506", 5, doble,    140.00),
+                hab("507", 5, simple,    90.00),
+                hab("508", 5, simple,    90.00),
+                hab("509", 5, suite,    280.00),
+                hab("510", 5, suite,    280.00)
         ));
+    }
+
+    private TipoHabitacion asegurarTipo(String nombre, int capacidad, double precioBase, String descripcion) {
+        return tipoRepo.findByNombreIgnoreCase(nombre)
+                .orElseGet(() -> tipoRepo.save(TipoHabitacion.builder()
+                        .nombre(nombre)
+                        .capacidad(capacidad)
+                        .precioBase(BigDecimal.valueOf(precioBase))
+                        .descripcion(descripcion)
+                        .build()));
     }
 
     // ── Menú de bocaditos ──────────────────────────────────────
@@ -141,11 +159,12 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     // ── Helpers ────────────────────────────────────────────────
-    private Habitacion hab(String num, int piso, TipoHabitacion tipo,
-                           int cap, double precio) {
+    private Habitacion hab(String num, int piso, TipoHabitacion tipo, Double precioPersonalizado) {
         return Habitacion.builder()
-                .numero(num).piso(piso).tipo(tipo).capacidad(cap)
-                .precioNoche(BigDecimal.valueOf(precio))
+                .numero(num)
+                .piso(piso)
+                .tipoHabitacion(tipo)
+                .precioPersonalizado(precioPersonalizado != null ? BigDecimal.valueOf(precioPersonalizado) : null)
                 .estado(EstadoHabitacion.LIBRE)
                 .build();
     }
