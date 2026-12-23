@@ -182,6 +182,11 @@ public class PedidoService {
                 throw new IllegalArgumentException(
                         "El producto '" + producto.getNombre() + "' no está disponible.");
             }
+            if (producto.getStock() != null && producto.getStock() < item.cantidad()) {
+                throw new IllegalArgumentException(
+                        "Stock insuficiente para '" + producto.getNombre()
+                                + "' (disponible: " + producto.getStock() + ").");
+            }
 
             PedidoItem pi = PedidoItem.builder()
                     .pedido(nuevo)
@@ -206,7 +211,8 @@ public class PedidoService {
     // ── Cambiar estado ───────────────────────────────────────
     @Caching(evict = {
             @CacheEvict(value = CacheConfig.CACHE_PEDIDOS_STATS, allEntries = true),
-            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
+            @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true),
+            @CacheEvict(value = CacheConfig.CACHE_MENU, allEntries = true)
     })
     public PedidoResponseDTO cambiarEstado(UUID id, String estado) {
         Pedido ref = pedidoRepo.findById(id)
@@ -253,6 +259,7 @@ public class PedidoService {
                 ? reserva.getTotalConsumo() : BigDecimal.ZERO;
 
         if (nuevo == EstadoPedido.ENTREGADO) {
+            descontarStockPedido(pedido);
             reserva.setTotalConsumo(actualCon.add(pedido.getTotal())
                     .setScale(2, RoundingMode.HALF_UP));
         } else if (actual == EstadoPedido.ENTREGADO && nuevo == EstadoPedido.CANCELADO) {
@@ -270,6 +277,7 @@ public class PedidoService {
                                 + "por pagos registrados (no se admiten reembolsos)."
                 );
             }
+            reponerStockPedido(pedido);
             reserva.setTotalConsumo(nuevoCon);
         }
 
@@ -279,6 +287,65 @@ public class PedidoService {
                 "Pedido hab. " + reserva.getHabitacion().getNumero()
                         + " cambió de " + actual + " a " + nuevo + " (S/ " + guardado.getTotal() + ")");
         return PedidoResponseDTO.from(guardado);
+    }
+
+    private void descontarStockPedido(Pedido pedido) {
+        Map<Integer, Integer> cantidadesPorItem = cantidadesPorMenuItem(pedido);
+        if (cantidadesPorItem.isEmpty()) return;
+
+        List<MenuItem> itemsBloqueados = menuRepo.findWithLockByIdIn(cantidadesPorItem.keySet());
+        for (MenuItem m : itemsBloqueados) {
+            if (m.getStock() == null) continue;
+            int requerido = cantidadesPorItem.getOrDefault(m.getId(), 0);
+            if (m.getStock() < requerido) {
+                throw new IllegalStateException(
+                        "Stock insuficiente para entregar '" + m.getNombre()
+                                + "' (disponible: " + m.getStock() + ", pedido: " + requerido + ").");
+            }
+        }
+        List<MenuItem> actualizados = new ArrayList<>();
+        for (MenuItem m : itemsBloqueados) {
+            if (m.getStock() == null) continue;
+            int nuevoStock = m.getStock() - cantidadesPorItem.getOrDefault(m.getId(), 0);
+            m.setStock(nuevoStock);
+            if (nuevoStock == 0) {
+                m.setDisponible(false);
+            }
+            actualizados.add(m);
+        }
+        if (!actualizados.isEmpty()) {
+            menuRepo.saveAll(actualizados);
+        }
+    }
+
+    private void reponerStockPedido(Pedido pedido) {
+        Map<Integer, Integer> cantidadesPorItem = cantidadesPorMenuItem(pedido);
+        if (cantidadesPorItem.isEmpty()) return;
+
+        List<MenuItem> itemsBloqueados = menuRepo.findWithLockByIdIn(cantidadesPorItem.keySet());
+        List<MenuItem> actualizados = new ArrayList<>();
+        for (MenuItem m : itemsBloqueados) {
+            if (m.getStock() == null) continue;
+            int anterior = m.getStock();
+            int devuelto = cantidadesPorItem.getOrDefault(m.getId(), 0);
+            m.setStock(anterior + devuelto);
+            if (anterior == 0 && !Boolean.TRUE.equals(m.getDisponible())) {
+                m.setDisponible(true);
+            }
+            actualizados.add(m);
+        }
+        if (!actualizados.isEmpty()) {
+            menuRepo.saveAll(actualizados);
+        }
+    }
+
+    private Map<Integer, Integer> cantidadesPorMenuItem(Pedido pedido) {
+        Map<Integer, Integer> mapa = new LinkedHashMap<>();
+        for (PedidoItem pi : pedido.getItems()) {
+            if (pi.getMenuItem() == null || pi.getMenuItem().getId() == null) continue;
+            mapa.merge(pi.getMenuItem().getId(), pi.getCantidad(), Integer::sum);
+        }
+        return mapa;
     }
 
     private Usuario usuarioActual() {

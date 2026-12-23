@@ -18,5 +18,13 @@ public record MenuItemRequestDTO(
         @Digits(integer = 8, fraction = 2, message = "El precio debe tener como máximo 8 enteros y 2 decimales")
         BigDecimal precio,
 
-        Boolean disponible
-) {}
+        Boolean disponible,
+
+        @Min(value = 0, message = "El stock no puede ser negativo")
+        @Max(value = 99999, message = "El stock no puede exceder 99,999 unidades")
+        Integer stock
+) {
+    public MenuItemRequestDTO(String nombre, String descripcion, BigDecimal precio, Boolean disponible) {
+        this(nombre, descripcion, precio, disponible, null);
+    }
+}

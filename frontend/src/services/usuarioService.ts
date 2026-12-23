@@ -2,12 +2,14 @@ import { api } from './api'
 
 // ── Tipos espejo de UsuarioResponseDTO ────────────────────────
 export interface Usuario {
-    id:        string
-    nombre:    string
-    username:  string
-    rol:       'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
-    activo:    boolean
-    createdAt: string
+    id:              string
+    nombre:          string
+    username:        string
+    rol:             'ADMIN' | 'RECEPCIONISTA' | 'LIMPIEZA'
+    activo:          boolean
+    createdAt:       string
+    ultimoAcceso:    string | null
+    sesionesActivas: number
 }
 
 export interface UsuarioForm {
@@ -43,5 +45,9 @@ export const usuarioService = {
 
     resetPassword: (id: string, password: string) =>
         api.patch<Usuario>(`/usuarios/${id}/password`, { password })
+            .then(r => r.data),
+
+    cerrarSesiones: (id: string) =>
+        api.post<{ revocadas: number }>(`/usuarios/${id}/cerrar-sesiones`)
             .then(r => r.data),
 }

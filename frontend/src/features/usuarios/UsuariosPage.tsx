@@ -1,8 +1,9 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { validarPassword } from '@/lib/password'
+import { sanitizarNombre, validarNombre } from '@/lib/validacionHuesped'
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import { Modal } from '@/components/Modal'
-import { RowAction, FormActions, ErrorBanner, ToolbarActions } from '@/components/ui'
+import { RowAction, FormActions, ErrorBanner, ToolbarActions, ConfirmModal } from '@/components/ui'
 import { IconUsers } from '@/components/Icons'
 import {
     usuarioService,
@@ -10,7 +11,8 @@ import {
     UsuarioUpdate,
     LABEL_ROL,
 } from '@/services/usuarioService'
-import { capitalizar, normalizarTexto } from '@/lib/format'
+import { useAuthStore } from '@/store/useAuthStore'
+import { capitalizar, formatFechaHora, normalizarTexto } from '@/lib/format'
 
 interface Props {
     onMensaje: (texto: string) => void
@@ -19,35 +21,58 @@ interface Props {
 
 const ROLES = ['ADMIN', 'RECEPCIONISTA', 'LIMPIEZA'] as const
 type RolState = typeof ROLES[number]
+type FiltroRol = 'TODOS' | RolState
+type FiltroEstado = 'TODOS' | 'ACTIVOS' | 'INACTIVOS'
 
 type ModalTipo = 'crear' | 'editar' | 'password' | null
+type ConfirmAccion =
+    | { tipo: 'estado'; usuario: Usuario }
+    | { tipo: 'sesiones'; usuario: Usuario }
+    | null
 
 const CONST_ROL: Record<RolState, string> = {
-    ADMIN: 'bg-brand text-white border-transparent',
+    ADMIN:         'bg-brand text-white border-transparent',
     RECEPCIONISTA: 'bg-blue-50 text-blue-700 border-blue-200',
-    LIMPIEZA: 'bg-teal-50 text-teal-700 border-teal-200',
+    LIMPIEZA:      'bg-teal-50 text-teal-700 border-teal-200',
 }
 
 export function UsuariosPage({ onMensaje, activa = true }: Props) {
+    const miUsername = useAuthStore(s => s.username)
+    const logout = useAuthStore(s => s.logout)
+
     const [usuarios,       setUsuarios]       = useState<Usuario[]>([])
     const [cargadoInicial, setCargadoInicial] = useState(false)
     const [refrescando,    setRefrescando]    = useState(false)
     const [error,          setError]          = useState<string | null>(null)
     const [busqueda,       setBusqueda]       = useState('')
+    const [filtroRol,      setFiltroRol]      = useState<FiltroRol>('TODOS')
+    const [filtroEstado,   setFiltroEstado]   = useState<FiltroEstado>('TODOS')
 
     const [modalTipo, setModalTipo] = useState<ModalTipo>(null)
     const [seleccion, setSeleccion] = useState<Usuario | null>(null)
-    const [form,      setForm]      = useState<{ nombre: string; username: string;
-                                                 rol: RolState; activo: boolean;
-                                                 password: string }>({
+    const [form,      setForm]      = useState<{
+        nombre: string
+        username: string
+        rol: RolState
+        activo: boolean
+        password: string
+    }>({
         nombre: '', username: '', rol: 'RECEPCIONISTA', activo: true, password: '',
     })
     const [guardando, setGuardando] = useState(false)
     const [errorForm, setErrorForm] = useState<string | null>(null)
 
+    const [confirmAccion, setConfirmAccion] = useState<ConfirmAccion>(null)
+    const [procesandoConfirm, setProcesandoConfirm] = useState(false)
+
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+
+    const esMiCuenta = useCallback(
+        (u: Usuario | null) => Boolean(u && miUsername && u.username.toLowerCase() === miUsername.toLowerCase()),
+        [miUsername]
+    )
 
     const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
@@ -81,16 +106,43 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
         prevActivaRef.current = activa
     }, [activa, cargar])
 
+    const stats = useMemo(() => {
+        let activos = 0
+        let admins = 0
+        let adminsActivos = 0
+        let recepcion = 0
+        let limpieza = 0
+        let sesiones = 0
+        for (const u of usuarios) {
+            if (u.activo) activos++
+            if (u.rol === 'ADMIN') {
+                admins++
+                if (u.activo) adminsActivos++
+            } else if (u.rol === 'RECEPCIONISTA') {
+                recepcion++
+            } else if (u.rol === 'LIMPIEZA') {
+                limpieza++
+            }
+            sesiones += u.sesionesActivas ?? 0
+        }
+        return { total: usuarios.length, activos, admins, adminsActivos, recepcion, limpieza, sesiones }
+    }, [usuarios])
+
     const filtrados = useMemo(() => {
         const q = normalizarTexto(busqueda).trim()
-        if (!q) return usuarios
-        return usuarios.filter(u =>
-            normalizarTexto(u.nombre).includes(q) ||
-            normalizarTexto(u.username).includes(q) ||
-            normalizarTexto(u.rol).includes(q) ||
-            normalizarTexto(LABEL_ROL[u.rol]).includes(q)
-        )
-    }, [usuarios, busqueda])
+        return usuarios.filter(u => {
+            if (filtroRol !== 'TODOS' && u.rol !== filtroRol) return false
+            if (filtroEstado === 'ACTIVOS' && !u.activo) return false
+            if (filtroEstado === 'INACTIVOS' && u.activo) return false
+            if (!q) return true
+            return (
+                normalizarTexto(u.nombre).includes(q) ||
+                normalizarTexto(u.username).includes(q) ||
+                normalizarTexto(u.rol).includes(q) ||
+                normalizarTexto(LABEL_ROL[u.rol]).includes(q)
+            )
+        })
+    }, [usuarios, busqueda, filtroRol, filtroEstado])
 
     const abrirCrear = () => {
         setSeleccion(null)
@@ -114,7 +166,8 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     }
 
     const validarBase = (): string | null => {
-        if (!form.nombre.trim()) return 'El nombre es obligatorio'
+        const errNombre = validarNombre(form.nombre, 'nombre')
+        if (errNombre) return errNombre
         if (!/^[a-zA-Z0-9._-]{3,50}$/.test(form.username.trim())) {
             return 'El usuario debe tener entre 3 y 50 caracteres (letras, números, . _ -)'
         }
@@ -162,10 +215,22 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                 rol: form.rol,
                 activo: form.activo,
             }
+            const eraMiCuenta = esMiCuenta(seleccion)
+            const cambioCredencialPropia = eraMiCuenta && (
+                dto.username !== seleccion.username.toLowerCase() ||
+                dto.rol !== seleccion.rol ||
+                !dto.activo
+            )
+
             const actualizado = await usuarioService.actualizar(seleccion.id, dto)
             setUsuarios(prev => prev.map(u => u.id === seleccion.id ? actualizado : u))
-            onMensaje('Usuario actualizado')
             setModalTipo(null)
+
+            if (cambioCredencialPropia) {
+                logout()
+                return
+            }
+            onMensaje('Usuario actualizado')
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al actualizar')
@@ -182,9 +247,16 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
         setGuardando(true)
         setErrorForm(null)
         try {
-            await usuarioService.resetPassword(seleccion.id, form.password)
-            onMensaje('Contraseña actualizada')
+            const eraMiCuenta = esMiCuenta(seleccion)
+            const actualizado = await usuarioService.resetPassword(seleccion.id, form.password)
+            setUsuarios(prev => prev.map(u => u.id === seleccion.id ? actualizado : u))
             setModalTipo(null)
+
+            if (eraMiCuenta) {
+                logout()
+                return
+            }
+            onMensaje('Contraseña actualizada y sesiones cerradas')
         } catch (e: unknown) {
             if (esSesionExpirada(e)) return
             setErrorForm(e instanceof Error ? e.message : 'Error al actualizar')
@@ -193,10 +265,125 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
         }
     }
 
+    const ejecutarConfirmacion = async () => {
+        if (!confirmAccion || procesandoConfirm) return
+        setProcesandoConfirm(true)
+        setError(null)
+        try {
+            if (confirmAccion.tipo === 'estado') {
+                const u = confirmAccion.usuario
+                const nuevoActivo = !u.activo
+                const actualizado = await usuarioService.actualizar(u.id, {
+                    nombre: u.nombre,
+                    username: u.username,
+                    rol: u.rol,
+                    activo: nuevoActivo,
+                })
+                setUsuarios(prev => prev.map(item => item.id === u.id ? actualizado : item))
+                onMensaje(nuevoActivo ? `${u.nombre} activado` : `${u.nombre} desactivado`)
+                setConfirmAccion(null)
+            } else {
+                const u = confirmAccion.usuario
+                const eraMiCuenta = esMiCuenta(u)
+                const { revocadas } = await usuarioService.cerrarSesiones(u.id)
+                setUsuarios(prev => prev.map(item =>
+                    item.id === u.id ? { ...item, sesionesActivas: 0 } : item
+                ))
+                setConfirmAccion(null)
+                if (eraMiCuenta) {
+                    logout()
+                    return
+                }
+                onMensaje(
+                    revocadas > 0
+                        ? `Se cerraron ${revocadas} ${revocadas === 1 ? 'sesión' : 'sesiones'} de ${u.nombre}`
+                        : `${u.nombre} no tenía sesiones activas`
+                )
+            }
+        } catch (e: unknown) {
+            if (!esSesionExpirada(e)) {
+                setError(e instanceof Error ? e.message : 'No se pudo completar la acción')
+            }
+            setConfirmAccion(null)
+        } finally {
+            setProcesandoConfirm(false)
+        }
+    }
+
+    const puedeDesactivar = (u: Usuario) => {
+        if (!u.activo) return true
+        if (esMiCuenta(u)) return false
+        if (u.rol === 'ADMIN' && stats.adminsActivos <= 1) return false
+        return true
+    }
+
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
 
+            {/* ── KPIs del equipo ─────────────────────────────────── */}
+            {cargadoInicial && (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 flex-shrink-0">
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Equipo activo</div>
+                        <div className="text-[20px] font-semibold font-mono text-ink mt-0.5">
+                            {stats.activos}
+                            <span className="text-[12px] font-normal text-gray-400"> / {stats.total}</span>
+                        </div>
+                    </div>
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Administradores</div>
+                        <div className="text-[20px] font-semibold font-mono text-ink mt-0.5">
+                            {stats.admins}
+                        </div>
+                    </div>
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Operación diaria</div>
+                        <div className="text-[13px] font-medium text-ink mt-1.5">
+                            {stats.recepcion} recepción · {stats.limpieza} limpieza
+                        </div>
+                    </div>
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Sesiones activas</div>
+                        <div className={`text-[20px] font-semibold font-mono mt-0.5 ${
+                            stats.sesiones > 0 ? 'text-emerald-600' : 'text-gray-400'
+                        }`}>
+                            {stats.sesiones}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Filtros y barra de acciones ─────────────────────── */}
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
+                <div className="t-seg">
+                    {([
+                        { id: 'TODOS',         label: 'Todos'     },
+                        { id: 'ADMIN',         label: 'Admin'     },
+                        { id: 'RECEPCIONISTA', label: 'Recepción' },
+                        { id: 'LIMPIEZA',      label: 'Limpieza'  },
+                    ] as { id: FiltroRol; label: string }[]).map(f => (
+                        <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltroRol(f.id)}
+                            className={`t-seg-btn ${filtroRol === f.id ? 't-seg-btn--active' : ''}`}
+                        >
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+
+                <select
+                    aria-label="Filtrar por estado"
+                    value={filtroEstado}
+                    onChange={e => setFiltroEstado(e.target.value as FiltroEstado)}
+                    className="t-input w-auto min-w-[125px]"
+                >
+                    <option value="TODOS">Todos</option>
+                    <option value="ACTIVOS">Solo activos</option>
+                    <option value="INACTIVOS">Solo inactivos</option>
+                </select>
+
                 <input
                     type="text"
                     value={busqueda}
@@ -229,62 +416,108 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                 ) : filtrados.length === 0 ? (
                     <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                         <IconUsers className="w-7 h-7 opacity-25" />
-                        <div className="text-[13px]">No hay usuarios</div>
+                        <div className="text-[13px]">No hay usuarios que coincidan</div>
                     </div>
                 ) : (
                     <table className="w-full border-collapse text-[13px]">
                         <thead className="sticky top-0 z-10">
                             <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
-                                {['Nombre', 'Usuario', 'Rol', 'Estado', '']
+                                {['Nombre', 'Usuario', 'Rol', 'Último acceso', 'Estado', '']
                                     .map((col, i) => (
                                         <th key={i} className="t-th">{col}</th>
                                     ))}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
-                            {filtrados.map(u => (
-                                <tr key={u.id}
-                                    className="bg-white hover:bg-gray-50/80 transition-colors">
-                                    <td className="t-td font-medium whitespace-nowrap text-ink">
-                                        {u.nombre}
-                                    </td>
-                                    <td className="t-td font-mono text-gray-400">
-                                        {u.username}
-                                    </td>
-                                    <td className="t-td">
-                                        <span className={`t-badge ${CONST_ROL[u.rol]}`}>
-                                            {capitalizar(LABEL_ROL[u.rol])}
-                                        </span>
-                                    </td>
-                                    <td className="t-td">
-                                        {u.activo ? (
-                                            <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
-                                                <span className="w-1.5 h-1.5 t-dot bg-green-500" />
-                                                Activo
+                            {filtrados.map(u => {
+                                const propio = esMiCuenta(u)
+                                const permitirToggle = puedeDesactivar(u)
+                                return (
+                                    <tr key={u.id}
+                                        className="bg-white hover:bg-gray-50/80 transition-colors">
+                                        <td className="t-td font-medium whitespace-nowrap text-ink">
+                                            <span className="inline-flex items-center gap-1.5">
+                                                <span>{u.nombre}</span>
+                                                {propio && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-brand/10 text-brand font-semibold">
+                                                        Tú
+                                                    </span>
+                                                )}
                                             </span>
-                                        ) : (
-                                            <span className="text-[11px] text-red-500 font-medium flex items-center gap-1.5">
-                                                <span className="w-1.5 h-1.5 t-dot bg-red-500" />
-                                                Inactivo
+                                        </td>
+                                        <td className="t-td font-mono text-gray-400 whitespace-nowrap">
+                                            {u.username}
+                                        </td>
+                                        <td className="t-td whitespace-nowrap">
+                                            <span className={`t-badge ${CONST_ROL[u.rol]}`}>
+                                                {capitalizar(LABEL_ROL[u.rol])}
                                             </span>
-                                        )}
-                                    </td>
-                                    <td className="t-td text-right whitespace-nowrap">
-                                        <RowAction
-                                            onClick={() => abrirEditar(u)}
-                                            title="Editar usuario"
-                                        >
-                                            Editar
-                                        </RowAction>
-                                        <RowAction
-                                            onClick={() => abrirPassword(u)}
-                                            title="Cambiar contraseña"
-                                        >
-                                            Contraseña
-                                        </RowAction>
-                                    </td>
-                                </tr>
-                            ))}
+                                        </td>
+                                        <td className="t-td whitespace-nowrap">
+                                            <div className="flex items-center gap-2">
+                                                <span className="font-mono text-[12px] text-gray-500">
+                                                    {u.ultimoAcceso ? formatFechaHora(u.ultimoAcceso) : 'Sin accesos'}
+                                                </span>
+                                                {u.sesionesActivas > 0 && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+                                                        {u.sesionesActivas} activa{u.sesionesActivas === 1 ? '' : 's'}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
+                                        <td className="t-td whitespace-nowrap">
+                                            {u.activo ? (
+                                                <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
+                                                    <span className="w-1.5 h-1.5 t-dot bg-green-500" />
+                                                    Activo
+                                                </span>
+                                            ) : (
+                                                <span className="text-[11px] text-red-500 font-medium flex items-center gap-1.5">
+                                                    <span className="w-1.5 h-1.5 t-dot bg-red-500" />
+                                                    Inactivo
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="t-td text-right whitespace-nowrap">
+                                            <RowAction
+                                                onClick={() => abrirEditar(u)}
+                                                title="Editar usuario"
+                                            >
+                                                Editar
+                                            </RowAction>
+                                            <RowAction
+                                                onClick={() => abrirPassword(u)}
+                                                title="Cambiar contraseña"
+                                            >
+                                                Contraseña
+                                            </RowAction>
+                                            {u.sesionesActivas > 0 && (
+                                                <RowAction
+                                                    onClick={() => setConfirmAccion({ tipo: 'sesiones', usuario: u })}
+                                                    color="gris"
+                                                    title="Cerrar todas las sesiones activas de este usuario"
+                                                >
+                                                    Cerrar sesiones
+                                                </RowAction>
+                                            )}
+                                            <RowAction
+                                                onClick={() => setConfirmAccion({ tipo: 'estado', usuario: u })}
+                                                disabled={!permitirToggle}
+                                                color={u.activo ? 'gris' : 'verde'}
+                                                title={
+                                                    !permitirToggle
+                                                        ? 'No puedes desactivar tu propia cuenta ni al último administrador'
+                                                        : u.activo
+                                                            ? 'Desactivar cuenta'
+                                                            : 'Reactivar cuenta'
+                                                }
+                                            >
+                                                {u.activo ? 'Desactivar' : 'Activar'}
+                                            </RowAction>
+                                        </td>
+                                    </tr>
+                                )
+                            })}
                         </tbody>
                     </table>
                 )}
@@ -321,6 +554,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                     onGuardar={actualizar}
                     onCerrar={() => setModalTipo(null)}
                     mostrarActivo
+                    avisoPropio={esMiCuenta(seleccion)}
                 />
             </Modal>
 
@@ -338,8 +572,40 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                     accionTexto="Guardar contraseña"
                     onGuardar={resetPassword}
                     onCerrar={() => setModalTipo(null)}
+                    avisoPropio={esMiCuenta(seleccion)}
                 />
             </Modal>
+
+            <ConfirmModal
+                abierto={confirmAccion !== null}
+                titulo={
+                    confirmAccion?.tipo === 'sesiones'
+                        ? `Cerrar sesiones de ${confirmAccion.usuario.nombre}`
+                        : confirmAccion?.usuario.activo
+                            ? `Desactivar a ${confirmAccion.usuario.nombre}`
+                            : `Reactivar a ${confirmAccion?.usuario.nombre ?? ''}`
+                }
+                mensaje={
+                    confirmAccion?.tipo === 'sesiones'
+                        ? esMiCuenta(confirmAccion.usuario)
+                            ? 'Se cerrarán todas tus sesiones activas, incluyendo esta. Deberás iniciar sesión nuevamente.'
+                            : `Se revocarán las ${confirmAccion.usuario.sesionesActivas} sesiones activas de ${confirmAccion.usuario.nombre}. Deberá volver a ingresar con su usuario y contraseña.`
+                        : confirmAccion?.usuario.activo
+                            ? `${confirmAccion.usuario.nombre} perderá acceso inmediatamente y todas sus sesiones abiertas serán cerradas.`
+                            : `${confirmAccion?.usuario.nombre ?? ''} podrá volver a iniciar sesión en el sistema.`
+                }
+                textoConfirmar={
+                    confirmAccion?.tipo === 'sesiones'
+                        ? 'Cerrar sesiones'
+                        : confirmAccion?.usuario.activo
+                            ? 'Desactivar'
+                            : 'Activar'
+                }
+                peligro={confirmAccion?.tipo === 'sesiones' || Boolean(confirmAccion?.usuario.activo)}
+                procesando={procesandoConfirm}
+                onConfirmar={ejecutarConfirmacion}
+                onCancelar={() => setConfirmAccion(null)}
+            />
         </div>
     )
 }
@@ -347,15 +613,20 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
 function FormUsuario({
     nombre, username, password, rol, activo,
     onChange, errorForm, guardando, accionTexto,
-    onGuardar, onCerrar, mostrarPassword, mostrarActivo, soloPassword,
+    onGuardar, onCerrar, mostrarPassword, mostrarActivo, soloPassword, avisoPropio,
 }: {
     nombre: string
     username: string
     password: string
     rol: RolState
     activo?: boolean
-    onChange: (f: { nombre: string; username: string; rol: RolState;
-                     activo: boolean; password: string }) => void
+    onChange: (f: {
+        nombre: string
+        username: string
+        rol: RolState
+        activo: boolean
+        password: string
+    }) => void
     errorForm: string | null
     guardando: boolean
     accionTexto: string
@@ -364,10 +635,15 @@ function FormUsuario({
     mostrarPassword?: boolean
     mostrarActivo?: boolean
     soloPassword?: boolean
+    avisoPropio?: boolean
 }) {
-    const set = (p: Partial<{ nombre: string; username: string; rol: RolState;
-                               activo: boolean; password: string }>) =>
-        onChange({ nombre, username, rol, activo: activo ?? true, password, ...p })
+    const set = (p: Partial<{
+        nombre: string
+        username: string
+        rol: RolState
+        activo: boolean
+        password: string
+    }>) => onChange({ nombre, username, rol, activo: activo ?? true, password, ...p })
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault()
@@ -376,6 +652,14 @@ function FormUsuario({
 
     return (
         <form noValidate onSubmit={handleSubmit} className="space-y-4">
+            {avisoPropio && (
+                <div className="p-2.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[12px]">
+                    {soloPassword
+                        ? 'Estás cambiando tu propia contraseña. Al guardar se cerrará tu sesión actual.'
+                        : 'Si cambias tu usuario, rol o estado, tu sesión se cerrará automáticamente.'}
+                </div>
+            )}
+
             {!soloPassword && (
                 <>
                     <div>
@@ -386,7 +670,7 @@ function FormUsuario({
                             id="us-nombre"
                             maxLength={100}
                             value={nombre}
-                            onChange={e => set({ nombre: e.target.value })}
+                            onChange={e => set({ nombre: sanitizarNombre(e.target.value) })}
                             autoComplete="off"
                             autoFocus
                             className="t-input"

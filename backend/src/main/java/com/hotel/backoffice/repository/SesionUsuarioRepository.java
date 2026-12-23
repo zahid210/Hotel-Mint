@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,6 +27,23 @@ public interface SesionUsuarioRepository extends JpaRepository<SesionUsuario, UU
     @EntityGraph(attributePaths = "usuario")
     @Query("select s from SesionUsuario s where s.id = :id")
     Optional<SesionUsuario> findWithLockById(@Param("id") UUID id);
+
+    @Query("""
+        SELECT s.usuario.id,
+               MAX(COALESCE(s.lastUsedAt, s.createdAt)),
+               SUM(CASE WHEN s.revokedAt IS NULL AND s.expiresAt > :ahora THEN 1 ELSE 0 END)
+        FROM SesionUsuario s
+        GROUP BY s.usuario.id
+    """)
+    List<Object[]> resumenPorUsuario(@Param("ahora") LocalDateTime ahora);
+
+    @Query("""
+        SELECT MAX(COALESCE(s.lastUsedAt, s.createdAt)),
+               SUM(CASE WHEN s.revokedAt IS NULL AND s.expiresAt > :ahora THEN 1 ELSE 0 END)
+        FROM SesionUsuario s
+        WHERE s.usuario.id = :usuarioId
+    """)
+    List<Object[]> resumenDeUsuario(@Param("usuarioId") UUID usuarioId, @Param("ahora") LocalDateTime ahora);
 
     @Modifying
     @Query("update SesionUsuario s set s.revokedAt = :ahora where s.usuario.id = :usuarioId and s.revokedAt is null")

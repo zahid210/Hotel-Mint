@@ -1,5 +1,6 @@
 import { esSesionExpirada } from '@/lib/esErrorSesion'
 import { formatSoles } from '@/lib/format'
+import { descargarCsv, type CsvCell } from '@/lib/exportCsv'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip,
@@ -11,9 +12,8 @@ import {
     OcupacionDia,
 } from '@/services/reporteService'
 import { RefreshButton, ErrorBanner } from '@/components/ui'
-import { IconBarChart } from '@/components/Icons'
+import { IconBarChart, IconDownload } from '@/components/Icons'
 
-// ── Helpers ───────────────────────────────────────────────────
 const S = formatSoles
 
 const pct = (n: number) => `${Math.round(n)}%`
@@ -25,28 +25,37 @@ const labelDia = (fecha: string) => {
     })
 }
 
-// Color de barra según % de ocupación
-const colorOcupacion = (pct: number) => {
-    if (pct >= 80) return '#10b981'   // esmeralda
-    if (pct >= 50) return '#3b82f6'   // azul
-    if (pct >= 25) return '#f59e0b'   // ámbar
-    return '#94a3b8'                  // gris (vacío)
+const colorOcupacion = (porcentaje: number) => {
+    if (porcentaje >= 80) return '#10b981'
+    if (porcentaje >= 50) return '#3b82f6'
+    if (porcentaje >= 25) return '#f59e0b'
+    return '#94a3b8'
 }
 
-// Colores para el pie chart de tipos
-const COLORES_TIPO: Record<string, string> = {
+const COLORES_TIPO_BASE: Record<string, string> = {
     SUITE:    '#7c3aed',
     FAMILIAR: '#2563eb',
     DOBLE:    '#0891b2',
     SIMPLE:   '#16a34a',
 }
 
+const PALETA_EXTRA = ['#ea580c', '#db2777', '#4f46e5', '#0d9488', '#ca8a04', '#dc2626']
+
+function colorParaTipo(tipo: string): string {
+    const clave = tipo.trim().toUpperCase()
+    if (COLORES_TIPO_BASE[clave]) return COLORES_TIPO_BASE[clave]
+    let hash = 0
+    for (let i = 0; i < clave.length; i++) {
+        hash = (hash * 31 + clave.charCodeAt(i)) >>> 0
+    }
+    return PALETA_EXTRA[hash % PALETA_EXTRA.length]
+}
+
 type Periodo = 'hoy' | 'semana' | 'mes' | 'custom'
 
-// ── Tarjeta de stat ───────────────────────────────────────────
 function StatCard({
-                      label, valor, sub, color = 'text-ink',
-                  }: {
+    label, valor, sub, color = 'text-ink',
+}: {
     label: string
     valor: string | number
     sub?: string
@@ -54,9 +63,7 @@ function StatCard({
 }) {
     return (
         <div className="t-card p-4">
-            <div className="t-label mb-1">
-                {label}
-            </div>
+            <div className="t-label mb-1">{label}</div>
             <div className={`text-[22px] font-semibold font-mono tracking-tight ${color}`}>
                 {valor}
             </div>
@@ -68,17 +75,14 @@ function StatCard({
 }
 
 interface RechartsV3TooltipProps extends TooltipProps<number, string> {
-    payload?: Array<{ payload: OcupacionDia; value: number; name: string }>;
-    label?: string | number;
+    payload?: Array<{ payload: OcupacionDia; value: number; name: string }>
+    label?: string | number
 }
 
 function TooltipOcupacion(props: RechartsV3TooltipProps) {
-    const { active, payload, label } = props;
-
-    // Verificamos existencia sin usar 'any'
-    if (!active || !payload || payload.length === 0) return null;
-
-    const d = payload[0].payload;
+    const { active, payload, label } = props
+    if (!active || !payload || payload.length === 0) return null
+    const d = payload[0].payload
 
     return (
         <div className="glass-strong p-3 shadow-modal text-xs">
@@ -96,7 +100,44 @@ function TooltipOcupacion(props: RechartsV3TooltipProps) {
     )
 }
 
-// ── Componente principal ──────────────────────────────────────
+function exportarReporteCsv(reporte: ReporteCompleto) {
+    const filas: CsvCell[][] = [
+        ['Hotel Mint — Reporte de gestión y caja'],
+        ['Período', `${reporte.periodoInicio} a ${reporte.periodoFin}`],
+        [],
+        ['RESUMEN DEL PERÍODO', 'Valor'],
+        ['Ingreso devengado (S/)', reporte.resumen.ingresoTotal.toFixed(2)],
+        ['Ingreso por consumo tienda (S/)', reporte.resumen.ingresoConsumo.toFixed(2)],
+        ['Cobrado en caja real (S/)', reporte.caja.totalCobrado.toFixed(2)],
+        ['Cantidad de pagos registrados', reporte.caja.cantidadPagos],
+        ['Saldo por cobrar actual (S/)', reporte.caja.saldoPorCobrar.toFixed(2)],
+        ['Reservas con saldo pendiente', reporte.caja.reservasConSaldo],
+        ['Ocupación promedio (%)', reporte.resumen.ocupacionPromedio.toFixed(1)],
+        ['ADR — Precio promedio por noche (S/)', reporte.resumen.ingresoPromedioPorNoche.toFixed(2)],
+        ['RevPAR — Ingreso por hab. disponible (S/)', reporte.resumen.revPar.toFixed(2)],
+        ['Noches vendidas', reporte.resumen.nochesVendidas],
+        ['Reservas totales en rango', reporte.resumen.totalReservas],
+        ['Reservas activas', reporte.resumen.reservasActivas],
+        ['Salidas (check-out)', reporte.resumen.checkoutsRealizados],
+        ['Cancelaciones', reporte.resumen.cancelaciones],
+        [],
+        ['RECAUDACIÓN POR CAJERO', 'Usuario', 'Pagos', 'Total (S/)'],
+        ...reporte.caja.porCajero.map(c => [c.nombre, c.username, c.cantidad, c.total.toFixed(2)]),
+        [],
+        ['RENDIMIENTO POR TIPO DE HABITACIÓN', 'Reservas', 'Noches', 'Ocupación (%)', 'Ingreso (S/)'],
+        ...reporte.rendimientoPorTipo.map(t => [
+            t.tipo, t.reservas, t.nochesVendidas, t.ocupacionPromedio.toFixed(1), t.ingresoTotal.toFixed(2),
+        ]),
+        [],
+        ['OCUPACIÓN DIARIA', 'Ocupadas', 'Total hab.', 'Ocupación (%)', 'Ingreso (S/)'],
+        ...reporte.ocupacionPorDia.map(d => [
+            d.fecha, d.habitacionesOcupadas, d.totalHabitaciones, d.porcentaje.toFixed(1), d.ingresoDia.toFixed(2),
+        ]),
+    ]
+
+    descargarCsv(`reporte-hotel-mint-${reporte.periodoInicio}_${reporte.periodoFin}.csv`, filas)
+}
+
 interface Props {
     activa?: boolean
 }
@@ -188,7 +229,8 @@ export function ReportesPage({ activa = true }: Props) {
         return cargar(periodo, fechaIni, fechaFin, true)
     }
 
-    // ── Render ────────────────────────────────────────────────
+    const caja = reporte?.caja
+
     return (
         <div className="flex flex-col gap-5 h-full min-h-0 overflow-y-auto pb-6">
 
@@ -196,7 +238,7 @@ export function ReportesPage({ activa = true }: Props) {
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
                 <div className="t-seg">
                     {([
-                        { id: 'hoy',    label: 'Hoy'        },
+                        { id: 'hoy',    label: 'Hoy'         },
                         { id: 'semana', label: 'Esta semana' },
                         { id: 'mes',    label: 'Este mes'    },
                         { id: 'custom', label: 'Personalizado'},
@@ -212,7 +254,6 @@ export function ReportesPage({ activa = true }: Props) {
                     ))}
                 </div>
 
-                {/* Rango personalizado */}
                 {periodo === 'custom' && (
                     <div className="flex items-center gap-2">
                         <input
@@ -239,23 +280,29 @@ export function ReportesPage({ activa = true }: Props) {
                     </div>
                 )}
 
-                <RefreshButton
-                    onClick={handleRefresh}
-                    cargando={refrescando}
-                    ariaLabel="Actualizar reporte"
-                    titulo="Actualizar reporte"
-                    className="ml-auto"
-                />
+                <div className="ml-auto flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => reporte && exportarReporteCsv(reporte)}
+                        disabled={!reporte}
+                        className="t-btn-ghost flex items-center gap-1.5 text-[12px] disabled:opacity-40"
+                    >
+                        <IconDownload className="w-3.5 h-3.5" />
+                        <span>Exportar CSV</span>
+                    </button>
+                    <RefreshButton
+                        onClick={handleRefresh}
+                        cargando={refrescando}
+                        ariaLabel="Actualizar reporte"
+                        titulo="Actualizar reporte"
+                    />
+                </div>
             </div>
 
-            {/* Error */}
-            {error && (
-                <ErrorBanner>{error}</ErrorBanner>
-            )}
+            {error && <ErrorBanner>{error}</ErrorBanner>}
 
-            {/* Skeleton mientras carga */}
             {!cargadoInicial && !reporte && (
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {[...Array(4)].map((_, i) => (
                         <div key={i} className="h-20 bg-gray-100 rounded-lg animate-pulse" />
                     ))}
@@ -265,20 +312,30 @@ export function ReportesPage({ activa = true }: Props) {
             {reporte && (
                 <>
                     {/* ── KPIs principales ─────────────────────────────── */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 flex-shrink-0">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 flex-shrink-0">
                         <StatCard
-                            label="Ingreso total"
-                            valor={S(reporte.resumen.ingresoTotal)}
+                            label="Cobrado en caja"
+                            valor={S(caja?.totalCobrado ?? 0)}
                             sub={
-                                `${reporte.resumen.nochesVendidas} noches vendidas · ` +
-                                `${S(reporte.resumen.ingresoConsumo)} en consumo`
+                                `${caja?.cantidadPagos ?? 0} pago${(caja?.cantidadPagos ?? 0) === 1 ? '' : 's'} · ` +
+                                `Devengado ${S(reporte.resumen.ingresoTotal)}`
                             }
                             color="text-emerald-600"
                         />
                         <StatCard
+                            label="Saldo por cobrar"
+                            valor={S(caja?.saldoPorCobrar ?? 0)}
+                            sub={
+                                (caja?.reservasConSaldo ?? 0) > 0
+                                    ? `${caja?.reservasConSaldo} reserva${caja?.reservasConSaldo === 1 ? '' : 's'} con saldo`
+                                    : 'Sin saldos pendientes'
+                            }
+                            color={(caja?.saldoPorCobrar ?? 0) > 0 ? 'text-amber-600' : 'text-emerald-600'}
+                        />
+                        <StatCard
                             label="Ocupación promedio"
                             valor={pct(reporte.resumen.ocupacionPromedio)}
-                            sub={`${reporte.totalHabitacionesHotel} hab. en total`}
+                            sub={`${reporte.resumen.nochesVendidas} noches · ${reporte.totalHabitacionesHotel} hab.`}
                             color={
                                 reporte.resumen.ocupacionPromedio >= 70
                                     ? 'text-emerald-600'
@@ -288,17 +345,74 @@ export function ReportesPage({ activa = true }: Props) {
                             }
                         />
                         <StatCard
-                            label="Precio promedio/noche"
-                            valor={S(reporte.resumen.ingresoPromedioPorNoche)}
-                            sub={`${reporte.resumen.checkoutsRealizados} salidas`}
-                        />
-                        <StatCard
-                            label="Reservas activas"
-                            valor={reporte.resumen.reservasActivas}
-                            sub={`${reporte.resumen.cancelaciones} cancelaciones`}
-                            color="text-violet-600"
+                            label="RevPAR / Tarifa promedio"
+                            valor={S(reporte.resumen.revPar)}
+                            sub={
+                                `ADR ${S(reporte.resumen.ingresoPromedioPorNoche)} · ` +
+                                `${S(reporte.resumen.ingresoConsumo)} tienda`
+                            }
                         />
                     </div>
+
+                    {/* ── Recaudación por cajero ───────────────────────── */}
+                    {caja && (
+                        <div className="t-card p-5 flex-shrink-0">
+                            <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
+                                <div>
+                                    <div className="text-sm font-medium text-ink">
+                                        Recaudación por cajero
+                                    </div>
+                                    <div className="text-xs text-gray-400 mt-0.5">
+                                        Cuadre de cobros del período por usuario responsable
+                                    </div>
+                                </div>
+                                <span className="text-xs text-gray-400">
+                                    {reporte.resumen.reservasActivas} activas · {reporte.resumen.checkoutsRealizados} salidas · {reporte.resumen.cancelaciones} canc.
+                                </span>
+                            </div>
+
+                            {caja.porCajero.length === 0 ? (
+                                <div className="text-xs text-gray-400 py-5 text-center">
+                                    Sin cobros registrados en el período
+                                </div>
+                            ) : (
+                                <div className="space-y-2.5">
+                                    {caja.porCajero.map(c => {
+                                        const maxTotal = caja.porCajero[0]?.total ?? 0
+                                        const ancho = maxTotal > 0 ? (c.total / maxTotal) * 100 : 0
+                                        return (
+                                            <div key={c.username}>
+                                                <div className="flex items-center justify-between text-xs mb-1">
+                                                    <span className="flex items-center gap-2 min-w-0">
+                                                        <span className="font-medium text-ink truncate">
+                                                            {c.nombre}
+                                                        </span>
+                                                        <span className="font-mono text-[11px] text-gray-400">
+                                                            @{c.username}
+                                                        </span>
+                                                    </span>
+                                                    <span className="flex items-center gap-3 flex-shrink-0">
+                                                        <span className="text-[11px] text-gray-400">
+                                                            {c.cantidad} pago{c.cantidad === 1 ? '' : 's'}
+                                                        </span>
+                                                        <span className="font-mono font-medium text-ink">
+                                                            {S(c.total)}
+                                                        </span>
+                                                    </span>
+                                                </div>
+                                                <div className="h-1 bg-gray-100 rounded-full overflow-hidden">
+                                                    <div
+                                                        className="h-1 rounded-full bg-apple transition-all duration-500"
+                                                        style={{ width: `${ancho}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* ── Gráfica de ocupación diaria ──────────────────── */}
                     {reporte.ocupacionPorDia.length > 0 && (
@@ -310,9 +424,7 @@ export function ReportesPage({ activa = true }: Props) {
                                         {reporte.periodoInicio} → {reporte.periodoFin}
                                     </div>
                                 </div>
-                                {/* Leyenda de colores */}
-                                <div className="hidden md:flex items-center gap-3 text-xs
-                                text-gray-400">
+                                <div className="hidden md:flex items-center gap-3 text-xs text-gray-400">
                                     {[
                                         { color: '#10b981', label: '≥80%' },
                                         { color: '#3b82f6', label: '50-79%' },
@@ -320,12 +432,12 @@ export function ReportesPage({ activa = true }: Props) {
                                         { color: '#94a3b8', label: '<25%' },
                                     ].map(l => (
                                         <span key={l.label} className="flex items-center gap-1">
-                      <span
-                          className="w-2.5 h-2.5 rounded-sm"
-                          style={{ background: l.color }}
-                      />
+                                            <span
+                                                className="w-2.5 h-2.5 rounded-sm"
+                                                style={{ background: l.color }}
+                                            />
                                             {l.label}
-                    </span>
+                                        </span>
                                     ))}
                                 </div>
                             </div>
@@ -368,7 +480,6 @@ export function ReportesPage({ activa = true }: Props) {
                     {/* ── Fila inferior: Pie chart + Top habitaciones ───── */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-shrink-0">
 
-                        {/* Pie chart: ingresos por tipo */}
                         {reporte.rendimientoPorTipo.length > 0 ? (
                             <div className="t-card p-5">
                                 <div className="text-sm font-medium mb-4">
@@ -389,21 +500,17 @@ export function ReportesPage({ activa = true }: Props) {
                                             {reporte.rendimientoPorTipo.map((d, i) => (
                                                 <Cell
                                                     key={i}
-                                                    fill={COLORES_TIPO[d.tipo] ?? '#9ca3af'}
+                                                    fill={colorParaTipo(d.tipo)}
                                                 />
                                             ))}
                                         </Pie>
                                         <Tooltip
-                                            // Cambiamos 'any' por 'unknown' y validamos el tipo
                                             formatter={(value: unknown) => {
-                                                const numValue = typeof value === 'number' ? value : Number(value || 0);
-                                                return [S(numValue), 'Ingreso'];
+                                                const numValue = typeof value === 'number' ? value : Number(value || 0)
+                                                return [S(numValue), 'Ingreso']
                                             }}
                                         />
                                         <Legend
-                                            formatter={(v) =>
-                                                v.charAt(0) + v.slice(1).toLowerCase()
-                                            }
                                             iconType="circle"
                                             iconSize={8}
                                             wrapperStyle={{ fontSize: 11 }}
@@ -411,101 +518,88 @@ export function ReportesPage({ activa = true }: Props) {
                                     </PieChart>
                                 </ResponsiveContainer>
 
-                                {/* Tabla debajo del pie */}
                                 <div className="mt-3 space-y-1">
                                     {reporte.rendimientoPorTipo.map(t => (
-                                        <div key={t.tipo}
-                                             className="flex items-center justify-between
-                                 text-xs py-1 border-b border-gray-50
-                                 last:border-0">
-                      <span className="flex items-center gap-1.5">
-                        <span
-                            className="w-2 h-2 t-dot"
-                            style={{
-                                background: COLORES_TIPO[t.tipo] ?? '#9ca3af'
-                            }}
-                        />
-                          {t.tipo.charAt(0) + t.tipo.slice(1).toLowerCase()}
-                      </span>
+                                        <div
+                                            key={t.tipo}
+                                            className="flex items-center justify-between text-xs py-1 border-b border-gray-50 last:border-0"
+                                        >
+                                            <span className="flex items-center gap-1.5">
+                                                <span
+                                                    className="w-2 h-2 t-dot"
+                                                    style={{ background: colorParaTipo(t.tipo) }}
+                                                />
+                                                {t.tipo}
+                                            </span>
                                             <span className="flex gap-4 text-gray-500">
-                        <span>{t.reservas} res.</span>
-                        <span>{t.nochesVendidas}N</span>
-                        <span>{pct(t.ocupacionPromedio)} oc.</span>
-                        <span className="font-mono font-medium text-gray-700">
-                          {S(t.ingresoTotal)}
-                        </span>
-                      </span>
+                                                <span>{t.reservas} res.</span>
+                                                <span>{t.nochesVendidas}N</span>
+                                                <span>{pct(t.ocupacionPromedio)} oc.</span>
+                                                <span className="font-mono font-medium text-gray-700">
+                                                    {S(t.ingresoTotal)}
+                                                </span>
+                                            </span>
                                         </div>
                                     ))}
                                 </div>
                             </div>
                         ) : (
-                            <div className="t-card p-5
-                              flex items-center justify-center">
+                            <div className="t-card p-5 flex items-center justify-center">
                                 <div className="flex flex-col items-center text-center text-gray-400">
                                     <IconBarChart className="w-7 h-7 opacity-25 mb-2" />
                                     <div className="text-sm">Sin ingresos en el período</div>
                                     <div className="text-xs mt-1">
-                                        Realiza salidas para ver datos aquí
+                                        Registra check-ins o salidas para ver datos aquí
                                     </div>
                                 </div>
                             </div>
                         )}
 
-                        {/* Top habitaciones */}
                         <div className="t-card p-5">
                             <div className="text-sm font-medium mb-4">
                                 Top habitaciones por ingreso
                             </div>
 
                             {reporte.topHabitaciones.length === 0 ? (
-                                <div className="flex items-center justify-center h-48
-                                text-gray-400 text-sm flex-col gap-2">
+                                <div className="flex items-center justify-center h-48 text-gray-400 text-sm flex-col gap-2">
                                     <IconBarChart className="w-7 h-7 opacity-25" />
                                     Sin datos en el período
                                 </div>
                             ) : (
                                 <div className="space-y-2">
                                     {reporte.topHabitaciones.map((h, idx) => {
-                                        // Barra proporcional al máximo
-                                        const maxIngreso =
-                                            reporte.topHabitaciones[0].ingresoTotal
+                                        const maxIngreso = reporte.topHabitaciones[0].ingresoTotal
                                         const anchoPct = maxIngreso > 0
                                             ? (h.ingresoTotal / maxIngreso) * 100
                                             : 0
 
                                         return (
                                             <div key={h.numero}>
-                                                <div className="flex items-center justify-between
-                                        text-xs mb-1">
-                          <span className="flex items-center gap-2">
-                            <span className="text-gray-300 font-mono w-4">
-                              {idx + 1}
-                            </span>
-                            <span className="font-mono font-medium">
-                              Hab. {h.numero}
-                            </span>
-                            <span className="text-gray-400 capitalize">
-                              {h.tipo.charAt(0) +
-                                  h.tipo.slice(1).toLowerCase()}
-                            </span>
-                          </span>
+                                                <div className="flex items-center justify-between text-xs mb-1">
+                                                    <span className="flex items-center gap-2">
+                                                        <span className="text-gray-300 font-mono w-4">
+                                                            {idx + 1}
+                                                        </span>
+                                                        <span className="font-mono font-medium">
+                                                            Hab. {h.numero}
+                                                        </span>
+                                                        <span className="text-gray-400">
+                                                            {h.tipo}
+                                                        </span>
+                                                    </span>
                                                     <span className="flex gap-3 text-gray-500">
-                            <span>{h.nochesVendidas}N</span>
-                            <span className="font-mono font-medium
-                                             text-gray-700">
-                              {S(h.ingresoTotal)}
-                            </span>
-                          </span>
+                                                        <span>{h.nochesVendidas}N</span>
+                                                        <span className="font-mono font-medium text-gray-700">
+                                                            {S(h.ingresoTotal)}
+                                                        </span>
+                                                    </span>
                                                 </div>
-                                                {/* Barra proporcional */}
                                                 <div className="h-1 bg-gray-100 rounded-full">
                                                     <div
                                                         className="h-1 rounded-full transition-all duration-500"
                                                         style={{
                                                             width: `${anchoPct}%`,
-                                                            background:
-                                                                COLORES_TIPO[h.tipo] ?? '#9ca3af',
+                                                            background: colorParaTipo(h.tipo),
                                                         }}
                                                     />
                                                 </div>
@@ -517,7 +611,6 @@ export function ReportesPage({ activa = true }: Props) {
                         </div>
                     </div>
 
-                    {/* ── Footer con metadatos del reporte ─────────────── */}
                     <div className="text-xs text-gray-300 text-right flex-shrink-0">
                         Período: {reporte.periodoInicio} → {reporte.periodoFin}
                         {' · '}

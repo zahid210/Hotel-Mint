@@ -5,6 +5,7 @@ import com.hotel.backoffice.dto.response.ReporteDTO.*;
 import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.repository.HabitacionRepository;
+import com.hotel.backoffice.repository.PagoRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.Cacheable;
@@ -29,6 +30,7 @@ public class ReporteService {
     private final ReservaRepository    reservaRepo;
     private final HabitacionRepository habitacionRepo;
     private final HabitacionService    habitacionService;
+    private final PagoRepository       pagoRepo;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
@@ -38,10 +40,19 @@ public class ReporteService {
     public ReporteService(
             ReservaRepository reservaRepo,
             HabitacionRepository habitacionRepo,
-            HabitacionService habitacionService) {
+            HabitacionService habitacionService,
+            PagoRepository pagoRepo) {
         this.reservaRepo = reservaRepo;
         this.habitacionRepo = habitacionRepo;
         this.habitacionService = habitacionService;
+        this.pagoRepo = pagoRepo;
+    }
+
+    public ReporteService(
+            ReservaRepository reservaRepo,
+            HabitacionRepository habitacionRepo,
+            HabitacionService habitacionService) {
+        this(reservaRepo, habitacionRepo, habitacionService, null);
     }
 
     // ── Reporte completo por rango de fechas (cacheado con evicción en mutaciones) ──
@@ -98,10 +109,74 @@ public class ReporteService {
                         reservaRepo.countCanceladasEnPeriodo(inicio, fin),
                         facturadas, activasConNoches, calculos, totalHabs, diasPeriodo,
                         inicioDt, finExclusivoDt),
+                calcularCaja(enPeriodo, inicioDt, finExclusivoDt),
                 calcularOcupacionPorDia(activasConNoches, facturadas, totalHabs, inicio, fin, inicioDt, finExclusivoDt),
                 calcularRendimientoPorTipo(facturadas, activasConNoches, calculos, habsPorTipo, diasPeriodo, inicioDt, finExclusivoDt),
                 calcularTopHabitaciones(facturadas, calculos, inicioDt, finExclusivoDt),
                 totalHabs
+        );
+    }
+
+    private CajaPeriodo calcularCaja(
+            List<Reserva> enPeriodo,
+            LocalDateTime inicioDt,
+            LocalDateTime finExclusivoDt) {
+        if (pagoRepo == null) {
+            return new CajaPeriodo(
+                    BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                    0L,
+                    BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
+                    0,
+                    List.of()
+            );
+        }
+
+        // 1. Recaudación por cajero/recepcionista en el período (y total real cobrado)
+        List<RecaudacionCajero> porCajero = pagoRepo.resumenPorCajeroEntre(inicioDt, finExclusivoDt).stream()
+                .map(fila -> new RecaudacionCajero(
+                        String.valueOf(fila[0]),
+                        String.valueOf(fila[1]),
+                        ((Number) fila[2]).longValue(),
+                        ((BigDecimal) fila[3]).setScale(2, RoundingMode.HALF_UP)
+                ))
+                .toList();
+
+        BigDecimal totalCobrado = porCajero.stream()
+                .map(RecaudacionCajero::total)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        long cantidadPagos = porCajero.stream()
+                .mapToLong(RecaudacionCajero::cantidad)
+                .sum();
+
+        // 2. Saldo pendiente por cobrar sobre estancias activas/cerradas del período (1 query batch)
+        List<Reserva> exigibles = enPeriodo.stream()
+                .filter(r -> r.getEstado() == EstadoReserva.CHECKIN || r.getEstado() == EstadoReserva.CHECKOUT)
+                .toList();
+
+        BigDecimal saldoPorCobrar = BigDecimal.ZERO;
+        int reservasConSaldo = 0;
+        if (!exigibles.isEmpty()) {
+            List<UUID> ids = exigibles.stream().map(Reserva::getId).toList();
+            Map<UUID, BigDecimal> pagadoPorReserva = new HashMap<>(ids.size() * 2);
+            for (Object[] fila : pagoRepo.sumarPagadoPorReservas(ids)) {
+                pagadoPorReserva.put((UUID) fila[0], (BigDecimal) fila[1]);
+            }
+            for (Reserva r : exigibles) {
+                BigDecimal pagado = pagadoPorReserva.getOrDefault(r.getId(), BigDecimal.ZERO);
+                BigDecimal saldo = r.calcularTotalEstancia().subtract(pagado);
+                if (saldo.signum() > 0) {
+                    saldoPorCobrar = saldoPorCobrar.add(saldo);
+                    reservasConSaldo++;
+                }
+            }
+        }
+
+        return new CajaPeriodo(
+                totalCobrado.setScale(2, RoundingMode.HALF_UP),
+                cantidadPagos,
+                saldoPorCobrar.setScale(2, RoundingMode.HALF_UP),
+                reservasConSaldo,
+                porCajero
         );
     }
 
@@ -143,7 +218,12 @@ public class ReporteService {
 
         BigDecimal ingresoPorNoche = nochesVendidas > 0
                 ? ingresoTotal.divide(BigDecimal.valueOf(nochesVendidas), 2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        long habitacionesNocheDisponibles = (long) totalHabs * diasPeriodo;
+        BigDecimal revPar = habitacionesNocheDisponibles > 0
+                ? ingresoHabitaciones.divide(BigDecimal.valueOf(habitacionesNocheDisponibles), 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
         long ocupacionesTotales = enPeriodo.stream()
                 .filter(r -> r.getEstado() == EstadoReserva.CHECKIN || r.getEstado() == EstadoReserva.CHECKOUT)
@@ -162,6 +242,7 @@ public class ReporteService {
                 ingresoTotal,
                 ingresoConsumo.setScale(2, RoundingMode.HALF_UP),
                 ingresoPorNoche,
+                revPar,
                 Math.min(Math.round(ocupacionPromedio * 10.0) / 10.0, 100),
                 nochesVendidas
         );

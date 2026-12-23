@@ -18,13 +18,34 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuditoriaService {
+
+    private static final List<String> SIN_ACCIONES = List.of("__none__");
+
+    private static final Map<String, List<String>> ACCIONES_POR_CATEGORIA = Map.of(
+            "SEGURIDAD", List.of(
+                    "login_fallido", "login_bloqueado", "reuso_refresh_token",
+                    "reset_password", "cerrar_sesiones", "login_exitoso", "logout"
+            ),
+            "CAJA", List.of(
+                    "registro_pago", "crear_pedido", "cambio_estado_pedido",
+                    "actualizar_tipo_habitacion", "actualizar_habitacion"
+            ),
+            "CANCELACIONES", List.of(
+                    "cancelar", "eliminar_habitacion", "eliminar_tipo_habitacion",
+                    "eliminar_menu_item", "desactivar_menu_item"
+            )
+    );
 
     private final AuditoriaRepository repo;
     private final ObjectProvider<HttpServletRequest> requestProvider;
@@ -97,13 +118,43 @@ public class AuditoriaService {
 
     @Transactional(readOnly = true)
     public Page<AuditoriaResponseDTO> listar(String entidad, String accion, String q, Pageable pageable) {
+        return listar(entidad, accion, null, q, null, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<AuditoriaResponseDTO> listar(
+            String entidad,
+            String accion,
+            String categoria,
+            String q,
+            LocalDate desde,
+            LocalDate hasta,
+            Pageable pageable
+    ) {
+        if (desde != null && hasta != null && desde.isAfter(hasta)) {
+            throw new IllegalArgumentException("La fecha de inicio no puede ser posterior a la fecha de fin.");
+        }
+
         String ent = entidad == null ? "" : entidad.trim().toLowerCase(Locale.ROOT);
         String acc = accion == null ? "" : accion.trim().toLowerCase(Locale.ROOT);
         String texto = normalizarBusqueda(q);
-        if (ent.isEmpty() && acc.isEmpty() && texto.isEmpty()) {
+        String cat = categoria == null ? "" : categoria.trim().toUpperCase(Locale.ROOT);
+
+        List<String> accionesCategoria = cat.isEmpty()
+                ? SIN_ACCIONES
+                : ACCIONES_POR_CATEGORIA.getOrDefault(cat, SIN_ACCIONES);
+        boolean filtrarAcciones = !cat.isEmpty() && ACCIONES_POR_CATEGORIA.containsKey(cat);
+
+        LocalDateTime desdeDt = desde != null ? desde.atStartOfDay() : null;
+        LocalDateTime hastaExclusivo = hasta != null ? hasta.plusDays(1).atStartOfDay() : null;
+
+        if (ent.isEmpty() && acc.isEmpty() && !filtrarAcciones && texto.isEmpty()
+                && desdeDt == null && hastaExclusivo == null) {
             return repo.findAllByOrderByCreatedAtDesc(pageable).map(AuditoriaResponseDTO::from);
         }
-        return repo.buscar(ent, acc, texto, pageable).map(AuditoriaResponseDTO::from);
+
+        return repo.buscar(ent, acc, filtrarAcciones, accionesCategoria, texto, desdeDt, hastaExclusivo, pageable)
+                .map(AuditoriaResponseDTO::from);
     }
 
     private static String normalizarBusqueda(String q) {

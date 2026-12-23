@@ -26,7 +26,6 @@ export interface CuentaReserva {
 
 export interface PagoForm {
     monto:       number
-    metodoPago:  'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA'
     referencia?: string
 }
 

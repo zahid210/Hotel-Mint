@@ -1,5 +1,6 @@
 package com.hotel.backoffice.service;
 
+import com.hotel.backoffice.config.CacheConfig;
 import com.hotel.backoffice.dto.request.PagoRequestDTO;
 import com.hotel.backoffice.dto.response.CuentaReservaDTO;
 import com.hotel.backoffice.dto.response.PagoResponseDTO;
@@ -16,6 +17,7 @@ import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,7 @@ public class PagoService {
     private final Clock             clock;
 
     // ── Registrar un pago para una reserva ────────────────────
+    @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
     public PagoResponseDTO registrarPago(UUID reservaId, PagoRequestDTO dto) {
         // Lock pesimista sobre la reserva para serializar pagos concurrentes
         // y garantizar que no se exceda el saldo pendiente.
@@ -67,7 +70,9 @@ public class PagoService {
             );
         }
 
-        MetodoPago metodo = MetodoPago.valueOf(dto.metodoPago().trim().toUpperCase(Locale.ROOT));
+        MetodoPago metodo = (dto.metodoPago() == null || dto.metodoPago().isBlank())
+                ? MetodoPago.EFECTIVO
+                : MetodoPago.valueOf(dto.metodoPago().trim().toUpperCase(Locale.ROOT));
 
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         Usuario usuario = null;
@@ -95,7 +100,7 @@ public class PagoService {
         Pago guardado = pagoRepo.save(pago);
 
         auditoriaService.registrar("REGISTRO_PAGO", "Pago", guardado.getId(),
-                "Pago de S/ " + guardado.getMonto() + " registrado con " + metodo + " para reserva en hab. "
+                "Pago de S/ " + guardado.getMonto() + " registrado para reserva en hab. "
                         + reserva.getHabitacion().getNumero());
 
         return PagoResponseDTO.from(guardado);

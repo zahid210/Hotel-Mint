@@ -28,6 +28,10 @@ public class MenuItem {
     @Builder.Default
     private Boolean disponible = true;
 
+    /** Stock opcional: null indica sin límite (ej. desayunos preparados o lavandería). */
+    @Column(name = "stock")
+    private Integer stock;
+
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 

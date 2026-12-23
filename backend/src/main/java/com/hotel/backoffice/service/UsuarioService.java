@@ -16,8 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -32,11 +35,30 @@ public class UsuarioService {
     private final SesionCacheService       sesionCache;
     private final Clock                    clock;
 
-    // ── Listar (sin contraseñas) ─────────────────────────────
+    private record ResumenSesion(LocalDateTime ultimoAcceso, long sesionesActivas) {}
+
+    // ── Listar (sin contraseñas, con último acceso y sesiones activas) ──
     @Transactional(readOnly = true)
     public List<UsuarioResponseDTO> listar() {
+        LocalDateTime ahora = LocalDateTime.now(clock);
+        Map<UUID, ResumenSesion> resumenPorUsuario = new HashMap<>();
+        for (Object[] fila : sesionRepo.resumenPorUsuario(ahora)) {
+            UUID usuarioId = (UUID) fila[0];
+            LocalDateTime ultimoAcceso = (LocalDateTime) fila[1];
+            long activas = fila[2] == null ? 0L : ((Number) fila[2]).longValue();
+            resumenPorUsuario.put(usuarioId, new ResumenSesion(ultimoAcceso, activas));
+        }
+
         return repo.findAll().stream()
-                .map(UsuarioResponseDTO::from)
+                .sorted(Comparator
+                        .comparing((Usuario u) -> !Boolean.TRUE.equals(u.getActivo()))
+                        .thenComparing(u -> u.getNombre().toLowerCase(Locale.ROOT)))
+                .map(u -> {
+                    ResumenSesion rs = resumenPorUsuario.get(u.getId());
+                    return rs != null
+                            ? UsuarioResponseDTO.from(u, rs.ultimoAcceso(), rs.sesionesActivas())
+                            : UsuarioResponseDTO.from(u);
+                })
                 .toList();
     }
 
@@ -113,7 +135,7 @@ public class UsuarioService {
 
         auditoriaService.registrar("ACTUALIZAR_USUARIO", "Usuario", guardado.getId(),
                 "Usuario " + guardado.getUsername() + " actualizado: rol=" + guardado.getRol() + ", activo=" + guardado.getActivo());
-        return UsuarioResponseDTO.from(guardado);
+        return construirRespuesta(guardado);
     }
 
     // ── Reset contraseña ─────────────────────────────────────
@@ -128,7 +150,30 @@ public class UsuarioService {
         sesionCache.invalidarTodas();
         auditoriaService.registrar("RESET_PASSWORD", "Usuario", guardado.getId(),
                 "Contraseña restablecida y sesiones revocadas para usuario " + guardado.getUsername());
-        return UsuarioResponseDTO.from(guardado);
+        return construirRespuesta(guardado);
+    }
+
+    // ── Cerrar todas las sesiones activas de un usuario ──────
+    public int cerrarSesiones(UUID id) {
+        Usuario u = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
+        int revocadas = sesionRepo.revocarTodasPorUsuario(u.getId(), LocalDateTime.now(clock));
+        sesionCache.invalidarTodas();
+        auditoriaService.registrar("CERRAR_SESIONES", "Usuario", u.getId(),
+                "Sesiones activas cerradas manualmente para " + u.getUsername()
+                        + " (" + revocadas + " revocada" + (revocadas == 1 ? "" : "s") + ")");
+        return revocadas;
+    }
+
+    private UsuarioResponseDTO construirRespuesta(Usuario u) {
+        List<Object[]> filas = sesionRepo.resumenDeUsuario(u.getId(), LocalDateTime.now(clock));
+        if (filas.isEmpty() || filas.get(0) == null) {
+            return UsuarioResponseDTO.from(u);
+        }
+        Object[] fila = filas.get(0);
+        LocalDateTime ultimoAcceso = (LocalDateTime) fila[0];
+        long activas = fila[1] == null ? 0L : ((Number) fila[1]).longValue();
+        return UsuarioResponseDTO.from(u, ultimoAcceso, activas);
     }
 
     private static String normalizarUsername(String username) {

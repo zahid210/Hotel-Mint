@@ -8,29 +8,45 @@ public class ReporteDTO {
     // ── Resumen general del período ───────────────────────────
     public record ResumenPeriodo(
             int        totalReservas,
-            int        reservasActivas,    // CHECKIN + CONFIRMADA
+            int        reservasActivas,
             int        checkoutsRealizados,
             int        cancelaciones,
-            BigDecimal ingresoTotal,       // suma de totalEstancia de CHECKOUT
-                                           // (incluye consumo de habitación)
-            BigDecimal ingresoConsumo,     // parte del ingreso por servicio de habitación
+            BigDecimal ingresoTotal,
+            BigDecimal ingresoConsumo,
             BigDecimal ingresoPromedioPorNoche,
-            double     ocupacionPromedio,  // % promedio del período
-            long       nochesVendidas      // suma de noches facturables
+            BigDecimal revPar,
+            double     ocupacionPromedio,
+            long       nochesVendidas
     ) {}
 
-    // ── Ocupación por día (para la gráfica de barras) ─────────
+    // ── Arqueo / Caja real del período (dinero cobrado en pagos) ─
+    public record RecaudacionCajero(
+            String     nombre,
+            String     username,
+            long       cantidad,
+            BigDecimal total
+    ) {}
+
+    public record CajaPeriodo(
+            BigDecimal              totalCobrado,
+            long                    cantidadPagos,
+            BigDecimal              saldoPorCobrar,
+            int                     reservasConSaldo,
+            List<RecaudacionCajero> porCajero
+    ) {}
+
+    // ── Ocupación por día ─────────────────────────────────────
     public record OcupacionDia(
-            String fecha,           // "2026-03-16"
-            int    habitacionesOcupadas,
-            int    totalHabitaciones,
-            double porcentaje,      // 0-100
+            String     fecha,
+            int        habitacionesOcupadas,
+            int        totalHabitaciones,
+            double     porcentaje,
             BigDecimal ingresoDia
     ) {}
 
     // ── Rendimiento por tipo de habitación ────────────────────
     public record RendimientoTipo(
-            String     tipo,           // SIMPLE, DOBLE, SUITE, FAMILIAR
+            String     tipo,
             int        reservas,
             long       nochesVendidas,
             BigDecimal ingresoTotal,
@@ -51,6 +67,7 @@ public class ReporteDTO {
             String                 periodoInicio,
             String                 periodoFin,
             ResumenPeriodo         resumen,
+            CajaPeriodo            caja,
             List<OcupacionDia>     ocupacionPorDia,
             List<RendimientoTipo>  rendimientoPorTipo,
             List<HabitacionTop>    topHabitaciones,

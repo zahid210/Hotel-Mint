@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // ── Gestión de usuarios del hotel (solo ADMIN) ────────────────
@@ -46,5 +47,11 @@ public class UsuarioController {
             @PathVariable UUID id,
             @Valid @RequestBody PasswordDTO dto) {
         return ResponseEntity.ok(service.resetPassword(id, dto));
+    }
+
+    @PostMapping("/{id}/cerrar-sesiones")
+    public ResponseEntity<Map<String, Integer>> cerrarSesiones(@PathVariable UUID id) {
+        int revocadas = service.cerrarSesiones(id);
+        return ResponseEntity.ok(Map.of("revocadas", revocadas));
     }
 }

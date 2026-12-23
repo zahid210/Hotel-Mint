@@ -170,11 +170,12 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
         }
     }
 
-    const agregar = (menuItemId: number, delta: number) => {
+    const agregar = (menuItemId: number, delta: number, maxStock?: number | null) => {
         idempotencyKeyRef.current = nuevaClavePedido()
+        const tope = maxStock != null ? Math.min(100, maxStock) : 100
         setCantidades(prev => {
             const actual = prev[menuItemId] ?? 0
-            const nuevo = Math.min(100, actual + delta)
+            const nuevo = Math.min(tope, actual + delta)
             if (nuevo <= 0) {
                 const copia = { ...prev }
                 delete copia[menuItemId]
@@ -508,6 +509,7 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                                 </div>
                             ) : menuFiltrado.map(m => {
                                 const cant = cantidades[m.id] ?? 0
+                                const tope = m.stock != null ? Math.min(100, m.stock) : 100
                                 return (
                                     <div key={m.id}
                                          className="flex items-center justify-between px-3.5 py-2.5 glass">
@@ -515,14 +517,19 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                                             <div className="text-[13px] font-medium truncate text-ink">
                                                 {m.nombre}
                                             </div>
-                                            <div className="text-[11px] text-gray-400 font-mono">
-                                                {formatSoles(m.precio)}
+                                            <div className="flex items-center gap-2 text-[11px] text-gray-400 font-mono">
+                                                <span>{formatSoles(m.precio)}</span>
+                                                {m.stock != null && (
+                                                    <span className={m.stock <= 5 ? 'text-amber-600' : 'text-gray-400'}>
+                                                        · Stock: {m.stock}
+                                                    </span>
+                                                )}
                                             </div>
                                         </div>
                                         <div className="flex items-center gap-2 flex-shrink-0">
                                             <button
                                                 type="button"
-                                                onClick={() => agregar(m.id, -1)}
+                                                onClick={() => agregar(m.id, -1, m.stock)}
                                                 disabled={cant === 0}
                                                 aria-label={`Quitar ${m.nombre}`}
                                                 className="w-7 h-7 t-dot border border-gray-200
@@ -534,10 +541,11 @@ export function PedidosPage({ onMensaje, activa = true }: Props) {
                                             </span>
                                             <button
                                                 type="button"
-                                                onClick={() => agregar(m.id, 1)}
+                                                onClick={() => agregar(m.id, 1, m.stock)}
+                                                disabled={cant >= tope}
                                                 aria-label={`Agregar ${m.nombre}`}
                                                 className="w-7 h-7 t-dot border border-gray-200
-                                     text-gray-500 hover:bg-gray-50 text-[14px] leading-none
+                                     text-gray-500 hover:bg-gray-50 disabled:opacity-30 text-[14px] leading-none
                                      transition-colors"
                                             >+</button>
                                         </div>

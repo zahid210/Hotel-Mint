@@ -4,7 +4,9 @@ import jakarta.validation.constraints.*;
 
 public record UsuarioRequestDTO(
         @NotBlank(message = "El nombre es obligatorio")
-        @Size(max = 100, message = "El nombre no puede exceder 100 caracteres")
+        @Size(min = 2, max = 100, message = "El nombre debe tener entre 2 y 100 caracteres")
+        @Pattern(regexp = "^[\\p{L}]+([\\s'-][\\p{L}]+)*$",
+                 message = "El nombre solo puede contener letras y espacios")
         String nombre,
 
         @NotBlank(message = "El usuario es obligatorio")

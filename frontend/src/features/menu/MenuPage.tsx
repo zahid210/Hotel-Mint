@@ -17,9 +17,30 @@ interface Props {
     activa?: boolean
 }
 
+type FiltroMenu = 'TODOS' | 'DISPONIBLES' | 'AGOTADOS' | 'STOCK_BAJO'
+
+const STOCK_BAJO_LIMITE = 5
+
 const FORM_VACIO: MenuItemForm = {
     nombre: '', descripcion: null,
-    precio: 0, disponible: true,
+    precio: 0, disponible: true, stock: null,
+}
+
+function esStockBajo(item: MenuItem): boolean {
+    return item.stock !== null && item.stock !== undefined && item.stock > 0 && item.stock <= STOCK_BAJO_LIMITE
+}
+
+function validarStockOpcional(valor: string): { valor: number | null; error: string | null } {
+    const limpio = valor.trim()
+    if (!limpio) return { valor: null, error: null }
+    if (!/^\d+$/.test(limpio)) {
+        return { valor: null, error: 'El stock debe ser un número entero mayor o igual a 0' }
+    }
+    const n = Number(limpio)
+    if (!Number.isSafeInteger(n) || n < 0 || n > 99999) {
+        return { valor: null, error: 'El stock debe estar entre 0 y 99,999 unidades' }
+    }
+    return { valor: n, error: null }
 }
 
 export function MenuPage({ onMensaje, activa = true }: Props) {
@@ -31,13 +52,16 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
     const [refrescando,    setRefrescando]    = useState(false)
     const [error,          setError]          = useState<string | null>(null)
     const [busqueda,       setBusqueda]       = useState('')
+    const [filtro,         setFiltro]         = useState<FiltroMenu>('TODOS')
 
     const [modalAbierto,   setModalAbierto]   = useState(false)
     const [editando,       setEditando]       = useState<MenuItem | null>(null)
     const [form,           setForm]           = useState<MenuItemForm>(FORM_VACIO)
     const [precioInput,    setPrecioInput]    = useState('')
+    const [stockInput,     setStockInput]     = useState('')
     const [guardando,      setGuardando]      = useState(false)
     const [errorForm,      setErrorForm]      = useState<string | null>(null)
+    const [cambiandoId,    setCambiandoId]    = useState<number | null>(null)
     const [eliminandoId,   setEliminandoId]   = useState<number | null>(null)
     const [itemAEliminar,  setItemAEliminar]  = useState<MenuItem | null>(null)
 
@@ -77,19 +101,41 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
         prevActivaRef.current = activa
     }, [activa, cargar])
 
+    const stats = useMemo(() => {
+        let disponibles = 0
+        let agotados = 0
+        let stockBajo = 0
+        let totalUnidades = 0
+        let totalIngresos = 0
+        for (const item of items) {
+            if (item.disponible) disponibles++
+            else agotados++
+            if (esStockBajo(item)) stockBajo++
+            totalUnidades += item.unidadesVendidas ?? 0
+            totalIngresos += item.ingresosGenerados ?? 0
+        }
+        return { total: items.length, disponibles, agotados, stockBajo, totalUnidades, totalIngresos }
+    }, [items])
+
     const filtradas = useMemo(() => {
         const q = normalizarTexto(busqueda).trim()
-        if (!q) return items
-        return items.filter(i =>
-            normalizarTexto(i.nombre).includes(q) ||
-            normalizarTexto(i.descripcion).includes(q)
-        )
-    }, [items, busqueda])
+        return items.filter(i => {
+            if (filtro === 'DISPONIBLES' && !i.disponible) return false
+            if (filtro === 'AGOTADOS' && i.disponible) return false
+            if (filtro === 'STOCK_BAJO' && !esStockBajo(i)) return false
+            if (!q) return true
+            return (
+                normalizarTexto(i.nombre).includes(q) ||
+                normalizarTexto(i.descripcion).includes(q)
+            )
+        })
+    }, [items, busqueda, filtro])
 
     const abrirCrear = () => {
         setEditando(null)
         setForm(FORM_VACIO)
         setPrecioInput('')
+        setStockInput('')
         setErrorForm(null)
         setModalAbierto(true)
     }
@@ -101,8 +147,10 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
             descripcion: item.descripcion ?? '',
             precio: item.precio,
             disponible: item.disponible,
+            stock: item.stock,
         })
         setPrecioInput(String(item.precio))
+        setStockInput(item.stock != null ? String(item.stock) : '')
         setErrorForm(null)
         setModalAbierto(true)
     }
@@ -116,16 +164,24 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
         if (precioRes.error || precioRes.valor == null) {
             return setErrorForm(precioRes.error ?? 'El precio es inválido')
         }
+        const stockRes = validarStockOpcional(stockInput)
+        if (stockRes.error) {
+            return setErrorForm(stockRes.error)
+        }
+
         const precio = precioRes.valor
+        const stock = stockRes.valor
+        const disponible = stock === 0 ? false : form.disponible
 
         setGuardando(true)
         setErrorForm(null)
         try {
             const payload: MenuItemForm = {
-                ...form,
                 nombre,
-                precio,
                 descripcion: (form.descripcion ?? '').trim() || null,
+                precio,
+                disponible,
+                stock,
             }
             if (editando) {
                 const actualizado = await menuService.actualizar(editando.id, payload)
@@ -148,6 +204,28 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
         }
     }
 
+    const alternarDisponibilidad = async (item: MenuItem) => {
+        if (!esAdmin || cambiandoId === item.id) return
+        setCambiandoId(item.id)
+        setError(null)
+        try {
+            const nuevoEstado = !item.disponible
+            const actualizado = await menuService.cambiarDisponibilidad(item.id, nuevoEstado)
+            setItems(prev => prev.map(i => i.id === item.id ? actualizado : i))
+            onMensaje(
+                nuevoEstado
+                    ? `${item.nombre} marcado como disponible`
+                    : `${item.nombre} marcado como agotado`
+            )
+        } catch (e: unknown) {
+            if (!esSesionExpirada(e)) {
+                setError(e instanceof Error ? e.message : 'No se pudo cambiar la disponibilidad')
+            }
+        } finally {
+            setCambiandoId(null)
+        }
+    }
+
     const confirmarEliminar = async () => {
         if (!itemAEliminar) return
         setEliminandoId(itemAEliminar.id)
@@ -166,10 +244,71 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
         }
     }
 
+    const stockCeroEnModal = stockInput.trim() === '0'
+
     return (
         <div className="flex flex-col h-full min-h-0 gap-4">
 
+            {/* ── KPIs de la tienda ───────────────────────────────── */}
+            {cargadoInicial && (
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 flex-shrink-0">
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Catálogo</div>
+                        <div className="text-[20px] font-semibold font-mono text-ink mt-0.5">
+                            {stats.total}
+                            <span className="text-[11px] font-sans font-normal text-gray-400 ml-1.5">
+                                {stats.disponibles} disponibles
+                            </span>
+                        </div>
+                    </div>
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Agotados</div>
+                        <div className={`text-[20px] font-semibold font-mono mt-0.5 ${
+                            stats.agotados > 0 ? 'text-red-500' : 'text-gray-400'
+                        }`}>
+                            {stats.agotados}
+                        </div>
+                    </div>
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Stock bajo (≤ {STOCK_BAJO_LIMITE})</div>
+                        <div className={`text-[20px] font-semibold font-mono mt-0.5 ${
+                            stats.stockBajo > 0 ? 'text-amber-600' : 'text-gray-400'
+                        }`}>
+                            {stats.stockBajo}
+                        </div>
+                    </div>
+                    <div className="t-card px-4 py-3">
+                        <div className="t-label">Ventas entregadas</div>
+                        <div className="text-[20px] font-semibold font-mono text-emerald-600 mt-0.5">
+                            {formatSoles(stats.totalIngresos)}
+                            <span className="text-[11px] font-sans font-normal text-gray-400 ml-1.5">
+                                {stats.totalUnidades} uds.
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ── Filtros y búsqueda ──────────────────────────────── */}
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
+                <div className="t-seg">
+                    {([
+                        { id: 'TODOS',       label: 'Todos'       },
+                        { id: 'DISPONIBLES', label: 'Disponibles' },
+                        { id: 'AGOTADOS',    label: 'Agotados'    },
+                        { id: 'STOCK_BAJO',  label: `Stock bajo${stats.stockBajo > 0 ? ` (${stats.stockBajo})` : ''}` },
+                    ] as { id: FiltroMenu; label: string }[]).map(f => (
+                        <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setFiltro(f.id)}
+                            className={`t-seg-btn ${filtro === f.id ? 't-seg-btn--active' : ''}`}
+                        >
+                            {f.label}
+                        </button>
+                    ))}
+                </div>
+
                 <input
                     type="text"
                     value={busqueda}
@@ -206,59 +345,120 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
                     <table className="w-full border-collapse text-[13px]">
                         <thead className="sticky top-0 z-10">
                             <tr className="bg-fog/80 backdrop-blur-sm border-b border-gray-200/60">
-                                {['Producto', 'Descripción', 'Precio', 'Estado', '']
+                                {['Producto', 'Precio', 'Stock', 'Vendidos', 'Estado', '']
                                     .map((col, i) => (
                                         <th key={i} className="t-th">{col}</th>
                                     ))}
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100/80">
-                            {filtradas.map(item => (
-                                <tr
-                                    key={item.id}
-                                    className="bg-white hover:bg-gray-50/80 transition-colors"
-                                >
-                                    <td className="t-td font-medium whitespace-nowrap text-ink">
-                                        {item.nombre}
-                                    </td>
-                                    <td className="t-td text-gray-400 max-w-64 truncate">
-                                        {item.descripcion ?? '—'}
-                                    </td>
-                                    <td className="t-td font-mono whitespace-nowrap">
-                                        {formatSoles(item.precio)}
-                                    </td>
-                                    <td className="t-td">
-                                        {item.disponible ? (
-                                            <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
-                                                <span className="w-1.5 h-1.5 t-dot bg-green-500" />
-                                                Disponible
-                                            </span>
-                                        ) : (
-                                            <span className="text-[11px] text-gray-400">Agotado</span>
-                                        )}
-                                    </td>
-                                    <td className="t-td text-right">
-                                        {esAdmin && (
-                                            <>
-                                                <RowAction
-                                                    onClick={() => abrirEditar(item)}
-                                                    title="Editar producto"
+                            {filtradas.map(item => {
+                                const bloqueadoSinStock = !item.disponible && item.stock === 0
+                                return (
+                                    <tr
+                                        key={item.id}
+                                        className="bg-white hover:bg-gray-50/80 transition-colors"
+                                    >
+                                        <td className="t-td max-w-xs">
+                                            <div className="font-medium text-ink truncate">{item.nombre}</div>
+                                            {item.descripcion && (
+                                                <div className="text-[11px] text-gray-400 truncate mt-0.5">
+                                                    {item.descripcion}
+                                                </div>
+                                            )}
+                                        </td>
+                                        <td className="t-td font-mono whitespace-nowrap">
+                                            {formatSoles(item.precio)}
+                                        </td>
+                                        <td className="t-td whitespace-nowrap">
+                                            {item.stock == null ? (
+                                                <span className="text-[11px] text-gray-400">Sin límite</span>
+                                            ) : item.stock === 0 ? (
+                                                <span className="t-badge bg-red-50 text-red-700 border-red-200 font-mono">
+                                                    0 uds.
+                                                </span>
+                                            ) : item.stock <= STOCK_BAJO_LIMITE ? (
+                                                <span className="t-badge bg-amber-50 text-amber-700 border-amber-200 font-mono">
+                                                    {item.stock} uds. · bajo
+                                                </span>
+                                            ) : (
+                                                <span className="font-mono text-[12px] text-gray-600">
+                                                    {item.stock} uds.
+                                                </span>
+                                            )}
+                                        </td>
+                                        <td className="t-td whitespace-nowrap">
+                                            {item.unidadesVendidas > 0 ? (
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-mono text-[12px] text-ink">
+                                                        {item.unidadesVendidas}
+                                                    </span>
+                                                    <span className="font-mono text-[11px] text-gray-400">
+                                                        {formatSoles(item.ingresosGenerados)}
+                                                    </span>
+                                                </div>
+                                            ) : (
+                                                <span className="text-[11px] text-gray-300">—</span>
+                                            )}
+                                        </td>
+                                        <td className="t-td whitespace-nowrap">
+                                            {esAdmin ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void alternarDisponibilidad(item)}
+                                                    disabled={cambiandoId === item.id || bloqueadoSinStock}
+                                                    title={
+                                                        bloqueadoSinStock
+                                                            ? 'Stock en 0 — edita el producto para reponer stock'
+                                                            : item.disponible
+                                                                ? 'Clic para marcar como agotado'
+                                                                : 'Clic para marcar como disponible'
+                                                    }
+                                                    className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full border transition-colors disabled:opacity-50 ${
+                                                        item.disponible
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                                            : 'bg-gray-100 text-gray-500 border-gray-200 hover:bg-gray-200'
+                                                    }`}
                                                 >
-                                                    Editar
-                                                </RowAction>
-                                                <RowAction
-                                                    color="gris"
-                                                    onClick={() => setItemAEliminar(item)}
-                                                    disabled={eliminandoId === item.id}
-                                                    title="Retirar de la tienda"
-                                                >
-                                                    {eliminandoId === item.id ? '...' : 'Quitar'}
-                                                </RowAction>
-                                            </>
-                                        )}
-                                    </td>
-                                </tr>
-                            ))}
+                                                    <span className={`w-1.5 h-1.5 t-dot ${
+                                                        item.disponible ? 'bg-emerald-500' : 'bg-gray-400'
+                                                    }`} />
+                                                    {cambiandoId === item.id
+                                                        ? '...'
+                                                        : item.disponible ? 'Disponible' : 'Agotado'}
+                                                </button>
+                                            ) : item.disponible ? (
+                                                <span className="text-[11px] text-green-600 font-medium flex items-center gap-1.5">
+                                                    <span className="w-1.5 h-1.5 t-dot bg-green-500" />
+                                                    Disponible
+                                                </span>
+                                            ) : (
+                                                <span className="text-[11px] text-gray-400">Agotado</span>
+                                            )}
+                                        </td>
+                                        <td className="t-td text-right whitespace-nowrap">
+                                            {esAdmin && (
+                                                <>
+                                                    <RowAction
+                                                        onClick={() => abrirEditar(item)}
+                                                        title="Editar producto"
+                                                    >
+                                                        Editar
+                                                    </RowAction>
+                                                    <RowAction
+                                                        color="gris"
+                                                        onClick={() => setItemAEliminar(item)}
+                                                        disabled={eliminandoId === item.id}
+                                                        title="Retirar de la tienda"
+                                                    >
+                                                        {eliminandoId === item.id ? '...' : 'Quitar'}
+                                                    </RowAction>
+                                                </>
+                                            )}
+                                        </td>
+                                    </tr>
+                                )
+                            })}
                         </tbody>
                     </table>
                 )}
@@ -302,29 +502,57 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
                         />
                     </div>
 
-                    <div>
-                        <label className="t-label" htmlFor="mi-precio">
-                            Precio (S/) *
-                        </label>
-                        <input
-                            id="mi-precio"
-                            type="number"
-                            min="0.01"
-                            step="0.01"
-                            value={precioInput}
-                            onChange={e => setPrecioInput(e.target.value)}
-                            className="t-input"
-                        />
+                    <div className="grid grid-cols-2 gap-3">
+                        <div>
+                            <label className="t-label" htmlFor="mi-precio">
+                                Precio (S/) *
+                            </label>
+                            <input
+                                id="mi-precio"
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                value={precioInput}
+                                onChange={e => setPrecioInput(e.target.value)}
+                                className="t-input"
+                            />
+                        </div>
+
+                        <div>
+                            <label className="t-label" htmlFor="mi-stock">
+                                Stock (opcional)
+                            </label>
+                            <input
+                                id="mi-stock"
+                                type="number"
+                                min="0"
+                                max="99999"
+                                step="1"
+                                value={stockInput}
+                                onChange={e => setStockInput(e.target.value)}
+                                placeholder="Sin límite"
+                                className="t-input"
+                            />
+                        </div>
                     </div>
 
-                    <label className="flex items-center gap-2 text-[13px] text-gray-600 cursor-pointer">
+                    <p className="text-[11px] text-gray-400 -mt-2">
+                        Déjalo vacío para productos sin límite (ej. desayunos o lavandería). Si defines stock, se descuenta automáticamente al entregar cada pedido.
+                    </p>
+
+                    <label className={`flex items-center gap-2 text-[13px] cursor-pointer ${
+                        stockCeroEnModal ? 'text-gray-400' : 'text-gray-600'
+                    }`}>
                         <input
                             type="checkbox"
-                            checked={form.disponible}
+                            checked={stockCeroEnModal ? false : form.disponible}
+                            disabled={stockCeroEnModal}
                             onChange={e => setForm({ ...form, disponible: e.target.checked })}
                             className="w-4 h-4 accent-apple"
                         />
-                        Disponible para pedidos
+                        {stockCeroEnModal
+                            ? 'Se guardará como agotado (stock en 0)'
+                            : 'Disponible para pedidos'}
                     </label>
 
                     {errorForm && (

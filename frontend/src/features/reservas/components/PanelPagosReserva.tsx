@@ -1,8 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { esSesionExpirada } from '@/lib/esErrorSesion'
-import { formatSoles, formatFechaHora, capitalizar } from '@/lib/format'
+import { formatSoles, formatFechaHora } from '@/lib/format'
 import { validarMontoObligatorio } from '@/lib/validacionMonto'
-import { pagoService, type CuentaReserva, type PagoForm } from '@/services/pagoService'
+import { pagoService, type CuentaReserva } from '@/services/pagoService'
 import { ErrorBanner } from '@/components/ui'
 import { IconPlus, IconCheck } from '@/components/Icons'
 
@@ -34,7 +34,6 @@ export function PanelPagosReserva({
 }: Props) {
     const [formPagoAbierto, setFormPagoAbierto] = useState(false)
     const [montoPago, setMontoPago] = useState('')
-    const [metodoPago, setMetodoPago] = useState<PagoForm['metodoPago']>('EFECTIVO')
     const [refPago, setRefPago] = useState('')
     const [guardandoPago, setGuardandoPago] = useState(false)
 
@@ -44,7 +43,6 @@ export function PanelPagosReserva({
     useEffect(() => {
         setFormPagoAbierto(false)
         setMontoPago('')
-        setMetodoPago('EFECTIVO')
         setRefPago('')
         idempotencyKeyRef.current = nuevaClavePago()
     }, [reservaId])
@@ -77,7 +75,6 @@ export function PanelPagosReserva({
                 reservaId,
                 {
                     monto: valor,
-                    metodoPago,
                     referencia: refPago.trim() || undefined,
                 },
                 idempotencyKeyRef.current
@@ -142,8 +139,8 @@ export function PanelPagosReserva({
                             className="text-[11px] text-gray-500 space-y-0.5"
                         >
                             <div className="flex items-center justify-between gap-2">
-                                <span>
-                                    {capitalizar(p.metodoPago)} · {formatSoles(p.monto)}
+                                <span className="font-mono font-medium text-ink">
+                                    {formatSoles(p.monto)}
                                 </span>
                                 {p.referencia && (
                                     <span className="font-mono text-[10px] text-gray-400 truncate max-w-[110px]">
@@ -178,46 +175,25 @@ export function PanelPagosReserva({
                         </button>
                     ) : (
                         <form noValidate onSubmit={e => void handleRegistrarPago(e)} className="space-y-2 pt-1">
-                            <div className="grid grid-cols-2 gap-1.5">
-                                <div>
-                                    <label htmlFor="pago-monto" className="sr-only">
-                                        Monto en soles
-                                    </label>
-                                    <input
-                                        id="pago-monto"
-                                        type="number"
-                                        step="0.01"
-                                        min="0.01"
-                                        max={cuenta.saldoPendiente}
-                                        value={montoPago}
-                                        onChange={e => {
-                                            idempotencyKeyRef.current = nuevaClavePago()
-                                            setMontoPago(e.target.value)
-                                        }}
-                                        placeholder="Monto S/"
-                                        aria-label="Monto del pago en soles"
-                                        className="t-input py-1 px-2 text-xs font-mono"
-                                    />
-                                </div>
-                                <div>
-                                    <label htmlFor="pago-metodo" className="sr-only">
-                                        Método de pago
-                                    </label>
-                                    <select
-                                        id="pago-metodo"
-                                        value={metodoPago}
-                                        onChange={e => {
-                                            idempotencyKeyRef.current = nuevaClavePago()
-                                            setMetodoPago(e.target.value as PagoForm['metodoPago'])
-                                        }}
-                                        aria-label="Método de pago"
-                                        className="t-input py-1 px-2 text-xs"
-                                    >
-                                        <option value="EFECTIVO">Efectivo</option>
-                                        <option value="TARJETA">Tarjeta</option>
-                                        <option value="TRANSFERENCIA">Transferencia</option>
-                                    </select>
-                                </div>
+                            <div>
+                                <label htmlFor="pago-monto" className="sr-only">
+                                    Monto en soles
+                                </label>
+                                <input
+                                    id="pago-monto"
+                                    type="number"
+                                    step="0.01"
+                                    min="0.01"
+                                    max={cuenta.saldoPendiente}
+                                    value={montoPago}
+                                    onChange={e => {
+                                        idempotencyKeyRef.current = nuevaClavePago()
+                                        setMontoPago(e.target.value)
+                                    }}
+                                    placeholder="Monto S/"
+                                    aria-label="Monto del pago en soles"
+                                    className="t-input py-1 px-2 text-xs font-mono"
+                                />
                             </div>
                             <div>
                                 <label htmlFor="pago-ref" className="sr-only">

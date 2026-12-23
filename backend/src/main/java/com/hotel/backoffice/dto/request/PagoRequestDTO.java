@@ -10,7 +10,6 @@ public record PagoRequestDTO(
         @Digits(integer = 8, fraction = 2, message = "El monto debe tener como máximo 8 enteros y 2 decimales")
         BigDecimal monto,
 
-        @NotBlank(message = "El método de pago es obligatorio")
         @Pattern(regexp = "EFECTIVO|TARJETA|TRANSFERENCIA", flags = Pattern.Flag.CASE_INSENSITIVE,
                  message = "El método debe ser EFECTIVO, TARJETA o TRANSFERENCIA")
         String metodoPago,

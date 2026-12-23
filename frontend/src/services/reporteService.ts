@@ -9,8 +9,24 @@ export interface ResumenPeriodo {
     ingresoTotal:             number
     ingresoConsumo:           number
     ingresoPromedioPorNoche:  number
+    revPar:                   number
     ocupacionPromedio:        number
     nochesVendidas:           number
+}
+
+export interface RecaudacionCajero {
+    nombre:   string
+    username: string
+    cantidad: number
+    total:    number
+}
+
+export interface CajaPeriodo {
+    totalCobrado:     number
+    cantidadPagos:    number
+    saldoPorCobrar:   number
+    reservasConSaldo: number
+    porCajero:        RecaudacionCajero[]
 }
 
 export interface OcupacionDia {
@@ -41,6 +57,7 @@ export interface ReporteCompleto {
     periodoInicio:          string
     periodoFin:             string
     resumen:                ResumenPeriodo
+    caja:                   CajaPeriodo
     ocupacionPorDia:        OcupacionDia[]
     rendimientoPorTipo:     RendimientoTipo[]
     topHabitaciones:        HabitacionTop[]

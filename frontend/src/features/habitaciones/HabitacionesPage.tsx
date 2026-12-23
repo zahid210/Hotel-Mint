@@ -19,6 +19,7 @@ import { FormActions, ConfirmModal, ErrorBanner, ToolbarActions } from '@/compon
 import { IconBed, IconPlus } from '@/components/Icons'
 
 type Vista = 'PISOS' | 'TIPOS'
+type FiltroEstadoHab = 'TODOS' | 'LIBRE' | 'OCUPADA' | 'LIMPIEZA' | 'MANTENIMIENTO'
 
 interface Props {
     onMensaje: (texto: string) => void
@@ -44,6 +45,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
     const [refrescando,    setRefrescando]    = useState(false)
     const [error,          setError]          = useState<string | null>(null)
     const [filtroTipoId,   setFiltroTipoId]   = useState<number | 'TODOS'>('TODOS')
+    const [filtroEstado,   setFiltroEstado]   = useState<FiltroEstadoHab>('TODOS')
     const [busqueda,       setBusqueda]       = useState('')
 
     // ── Modal habitación individual ───────────────────────────
@@ -127,9 +129,11 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
 
     const stats = useMemo(() => {
         const pisosUnicos = new Set(habitaciones.map(h => h.piso)).size
+        const plazas = habitaciones.reduce((acc, h) => acc + (h.capacidad ?? 0), 0)
         return {
             total:         habitaciones.length,
             pisos:         pisosUnicos,
+            plazas,
             tipos:         tipos.length,
             libres:        habitaciones.filter(h => h.estado === 'LIBRE').length,
             mantenimiento: habitaciones.filter(h => h.estado === 'MANTENIMIENTO').length,
@@ -140,6 +144,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
         const q = normalizarTexto(busqueda).trim()
         return habitaciones.filter(h => {
             if (filtroTipoId !== 'TODOS' && h.tipoHabitacionId !== filtroTipoId) return false
+            if (filtroEstado !== 'TODOS' && h.estado !== filtroEstado) return false
             if (!q) return true
             return (
                 normalizarTexto(h.numero).includes(q) ||
@@ -149,7 +154,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                 normalizarTexto(h.descripcion).includes(q)
             )
         })
-    }, [habitaciones, filtroTipoId, busqueda])
+    }, [habitaciones, filtroTipoId, filtroEstado, busqueda])
 
     const gruposPorPiso = useMemo(() => {
         const mapa = new Map<number, Habitacion[]>()
@@ -481,10 +486,10 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
             {/* ── KPIs ─────────────────────────────────────────── */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 flex-shrink-0">
                 {[
-                    { label: 'Habitaciones',  value: stats.total,         sub: `${stats.pisos} piso${stats.pisos === 1 ? '' : 's'}`, color: 'text-ink' },
-                    { label: 'Tipos y tarifas', value: stats.tipos,       sub: 'categorías activas', color: 'text-brand' },
-                    { label: 'Libres',        value: stats.libres,        sub: 'disponibles ahora',  color: 'text-emerald-600' },
-                    { label: 'Mantenimiento', value: stats.mantenimiento, sub: 'fuera de servicio',  color: 'text-amber-600' },
+                    { label: 'Habitaciones',    value: stats.total,         sub: `${stats.pisos} piso${stats.pisos === 1 ? '' : 's'} · ${stats.plazas} plazas`, color: 'text-ink' },
+                    { label: 'Tipos y tarifas', value: stats.tipos,         sub: 'categorías activas', color: 'text-brand' },
+                    { label: 'Libres',          value: stats.libres,        sub: 'disponibles ahora',  color: 'text-emerald-600' },
+                    { label: 'Mantenimiento',   value: stats.mantenimiento, sub: 'fuera de servicio',  color: 'text-amber-600' },
                 ].map(s => (
                     <div key={s.label} className="t-card px-4 py-3">
                         <div className="text-[11px] font-medium text-gray-400">{s.label}</div>
@@ -559,34 +564,49 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                 )}
             </div>
 
-            {/* ── Filtro dinámico por tipo (solo en vista Pisos) ── */}
+            {/* ── Filtro dinámico por tipo y estado (solo en vista Pisos) ── */}
             {vista === 'PISOS' && tipos.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap flex-shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setFiltroTipoId('TODOS')}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                            filtroTipoId === 'TODOS'
-                                ? 'bg-brand-soft text-brand'
-                                : 'text-gray-500 hover:bg-gray-100 hover:text-ink'
-                        }`}
-                    >
-                        Todos ({habitaciones.length})
-                    </button>
-                    {tipos.map(t => (
+                <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                         <button
-                            key={t.id}
                             type="button"
-                            onClick={() => setFiltroTipoId(t.id)}
+                            onClick={() => setFiltroTipoId('TODOS')}
                             className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
-                                filtroTipoId === t.id
+                                filtroTipoId === 'TODOS'
                                     ? 'bg-brand-soft text-brand'
                                     : 'text-gray-500 hover:bg-gray-100 hover:text-ink'
                             }`}
                         >
-                            {t.nombre} ({t.totalHabitaciones})
+                            Todos ({habitaciones.length})
                         </button>
-                    ))}
+                        {tipos.map(t => (
+                            <button
+                                key={t.id}
+                                type="button"
+                                onClick={() => setFiltroTipoId(t.id)}
+                                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                                    filtroTipoId === t.id
+                                        ? 'bg-brand-soft text-brand'
+                                        : 'text-gray-500 hover:bg-gray-100 hover:text-ink'
+                                }`}
+                            >
+                                {t.nombre} ({t.totalHabitaciones})
+                            </button>
+                        ))}
+                    </div>
+
+                    <select
+                        aria-label="Filtrar habitaciones por estado"
+                        value={filtroEstado}
+                        onChange={e => setFiltroEstado(e.target.value as FiltroEstadoHab)}
+                        className="t-input w-auto py-1 text-[12px] min-w-[140px]"
+                    >
+                        <option value="TODOS">Todos los estados</option>
+                        <option value="LIBRE">Solo libres</option>
+                        <option value="OCUPADA">Solo ocupadas</option>
+                        <option value="LIMPIEZA">En limpieza</option>
+                        <option value="MANTENIMIENTO">En mantenimiento</option>
+                    </select>
                 </div>
             )}
 
@@ -610,10 +630,10 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                                     ? 'Aún no hay habitaciones registradas'
                                     : 'No hay habitaciones que coincidan con el filtro'}
                             </div>
-                            {(busqueda || filtroTipoId !== 'TODOS') && (
+                            {(busqueda || filtroTipoId !== 'TODOS' || filtroEstado !== 'TODOS') && (
                                 <button
                                     type="button"
-                                    onClick={() => { setBusqueda(''); setFiltroTipoId('TODOS') }}
+                                    onClick={() => { setBusqueda(''); setFiltroTipoId('TODOS'); setFiltroEstado('TODOS') }}
                                     className="text-brand text-[12px] font-medium hover:underline"
                                 >
                                     Limpiar filtros
