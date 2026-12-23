@@ -623,21 +623,66 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                     </div>
                 ) : vista === 'PISOS' ? (
                     gruposPorPiso.length === 0 ? (
-                        <div className="t-card flex flex-col items-center justify-center h-56 text-gray-400 gap-2.5">
+                        <div className="t-card flex flex-col items-center justify-center h-64 text-center px-6 text-gray-400 gap-3">
                             <IconBed className="w-7 h-7 opacity-25" />
-                            <div className="text-[13px]">
-                                {habitaciones.length === 0
-                                    ? 'Aún no hay habitaciones registradas'
-                                    : 'No hay habitaciones que coincidan con el filtro'}
-                            </div>
-                            {(busqueda || filtroTipoId !== 'TODOS' || filtroEstado !== 'TODOS') && (
-                                <button
-                                    type="button"
-                                    onClick={() => { setBusqueda(''); setFiltroTipoId('TODOS'); setFiltroEstado('TODOS') }}
-                                    className="text-brand text-[12px] font-medium hover:underline"
-                                >
-                                    Limpiar filtros
-                                </button>
+                            {tipos.length === 0 ? (
+                                <>
+                                    <div className="text-[13px] font-medium text-ink">
+                                        Comienza definiendo tus tipos de habitación
+                                    </div>
+                                    <div className="text-[12px] text-gray-400 max-w-sm">
+                                        Primero crea al menos un tipo con su tarifa base y capacidad (ej. Simple, Doble, Matrimonial o Suite) para luego registrar tus habitaciones.
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={abrirCrearTipo}
+                                        className="t-btn-primary text-[12px] mt-1"
+                                    >
+                                        <IconPlus className="w-3.5 h-3.5" />
+                                        Crear primer tipo
+                                    </button>
+                                </>
+                            ) : habitaciones.length === 0 ? (
+                                <>
+                                    <div className="text-[13px] font-medium text-ink">
+                                        Aún no hay habitaciones registradas
+                                    </div>
+                                    <div className="text-[12px] text-gray-400">
+                                        Agrega habitaciones individualmente o crea un piso completo en lote.
+                                    </div>
+                                    <div className="flex items-center gap-2 mt-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirCrearHab(1)}
+                                            className="t-btn-primary text-[12px]"
+                                        >
+                                            <IconPlus className="w-3.5 h-3.5" />
+                                            Agregar habitación
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => abrirCrearLote(1)}
+                                            className="t-btn-ghost text-[12px]"
+                                        >
+                                            + Crear en lote
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <div className="text-[13px]">
+                                        No hay habitaciones que coincidan con el filtro
+                                    </div>
+                                    {(busqueda || filtroTipoId !== 'TODOS' || filtroEstado !== 'TODOS') && (
+                                        <button
+                                            type="button"
+                                            onClick={() => { setBusqueda(''); setFiltroTipoId('TODOS'); setFiltroEstado('TODOS') }}
+                                            className="text-brand text-[12px] font-medium hover:underline"
+                                        >
+                                            Limpiar filtros
+                                        </button>
+                                    )}
+                                </>
                             )}
                         </div>
                     ) : (
@@ -775,9 +820,19 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                         </p>
 
                         {tipos.length === 0 ? (
-                            <div className="t-card flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
+                            <div className="t-card flex flex-col items-center justify-center h-52 text-gray-400 gap-3">
                                 <IconBed className="w-7 h-7 opacity-25" />
-                                <div className="text-[13px]">Crea el primer tipo de habitación</div>
+                                <div className="text-[13px] font-medium text-ink">
+                                    Aún no hay tipos de habitación
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={abrirCrearTipo}
+                                    className="t-btn-primary text-[12px]"
+                                >
+                                    <IconPlus className="w-3.5 h-3.5" />
+                                    Crear primer tipo
+                                </button>
                             </div>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
