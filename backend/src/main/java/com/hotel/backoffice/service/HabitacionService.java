@@ -11,6 +11,7 @@ import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
 import com.hotel.backoffice.repository.TipoHabitacionRepository;
@@ -38,6 +39,7 @@ public class HabitacionService {
     private final TipoHabitacionRepository tipoRepo;
     private final ReservaRepository        reservaRepo;
     private final AuditoriaService         auditoriaService;
+    private final RealtimeEventService     realtimeEvents;
     private final Clock                    clock;
 
     @Autowired
@@ -46,12 +48,14 @@ public class HabitacionService {
             TipoHabitacionRepository tipoRepo,
             ReservaRepository reservaRepo,
             AuditoriaService auditoriaService,
+            RealtimeEventService realtimeEvents,
             Clock clock
     ) {
         this.repo = repo;
         this.tipoRepo = tipoRepo;
         this.reservaRepo = reservaRepo;
         this.auditoriaService = auditoriaService;
+        this.realtimeEvents = realtimeEvents;
         this.clock = clock;
     }
 
@@ -60,7 +64,11 @@ public class HabitacionService {
             ReservaRepository reservaRepo,
             AuditoriaService auditoriaService
     ) {
-        this(repo, null, reservaRepo, auditoriaService, Clock.systemDefaultZone());
+        this(repo, null, reservaRepo, auditoriaService, null, Clock.systemDefaultZone());
+    }
+
+    private void emitir(String... temas) {
+        if (realtimeEvents != null) realtimeEvents.publicar(temas);
     }
 
     @Transactional(readOnly = true)
@@ -233,6 +241,7 @@ public class HabitacionService {
         auditoriaService.registrar("CAMBIO_ESTADO", "Habitacion", h.getId(),
                 "Habitación " + h.getNumero() + " cambió de estado " + actual + " a " + destino
                         + (nota != null ? " — Motivo: " + nota : ""));
+        emitir("habitaciones", "reportes", "auditorias");
         return HabitacionResponseDTO.from(h);
     }
 
@@ -268,6 +277,7 @@ public class HabitacionService {
         auditoriaService.registrar("CREAR_HABITACION", "Habitacion", nueva.getId(),
                 "Habitación " + nueva.getNumero() + " creada (" + tipo.getNombre()
                         + ", piso " + nueva.getPiso() + ", S/ " + nueva.getPrecioNoche() + ")");
+        emitir("habitaciones", "reportes", "auditorias");
         return HabitacionResponseDTO.from(nueva);
     }
 
@@ -327,6 +337,7 @@ public class HabitacionService {
                 guardadas.size() + " habitaciones creadas en piso " + dto.piso()
                         + " (" + numeros.getFirst() + "–" + numeros.getLast()
                         + ", tipo " + tipo.getNombre() + ")");
+        emitir("habitaciones", "reportes", "auditorias");
         return guardadas.stream().map(HabitacionResponseDTO::from).toList();
     }
 
@@ -384,6 +395,7 @@ public class HabitacionService {
         auditoriaService.registrar("ACTUALIZAR_HABITACION", "Habitacion", guardada.getId(),
                 "Habitación " + guardada.getNumero() + " actualizada (" + nuevoTipo.getNombre()
                         + ", piso " + guardada.getPiso() + ", S/ " + guardada.getPrecioNoche() + ")");
+        emitir("habitaciones", "reportes", "auditorias");
         return HabitacionResponseDTO.from(guardada);
     }
 
@@ -408,6 +420,7 @@ public class HabitacionService {
         repo.delete(h);
         auditoriaService.registrar("ELIMINAR_HABITACION", "Habitacion", id,
                 "Habitación " + h.getNumero() + " eliminada del inventario");
+        emitir("habitaciones", "reportes", "auditorias");
     }
 
     private TipoHabitacion resolverTipo(Integer tipoId) {

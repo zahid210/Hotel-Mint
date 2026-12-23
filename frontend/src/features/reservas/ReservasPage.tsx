@@ -207,18 +207,18 @@ export const ReservasPage = memo(function ReservasPage({
     }, [ejecutarAccion, onMensaje])
 
     return (
-        <div className="flex gap-5 h-full min-h-0">
-            <div className="flex-1 min-w-0 flex flex-col h-full min-h-0 gap-4">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
+        <div className="flex gap-5 lg:h-full lg:min-h-0">
+            <div className="flex-1 min-w-0 flex flex-col lg:h-full lg:min-h-0 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 flex-shrink-0">
                     {[
                         { label: 'Total',      value: stats.total,      color: 'text-ink'        },
                         { label: 'Activas',    value: stats.activas,    color: 'text-violet-600' },
                         { label: 'En hotel',   value: stats.checkin,    color: 'text-rose-600'   },
                         { label: 'Canceladas', value: stats.canceladas, color: 'text-gray-400'   },
                     ].map((s, i) => (
-                        <div key={i} className="t-card p-3.5">
+                        <div key={i} className="t-card p-2.5 sm:p-3.5">
                             <div className="t-label mb-1">{s.label}</div>
-                            <div className={`text-[20px] font-semibold font-mono tracking-tight ${s.color}`}>
+                            <div className={`text-[18px] sm:text-[20px] font-semibold font-mono tracking-tight ${s.color}`}>
                                 {s.value}
                             </div>
                         </div>
@@ -266,7 +266,7 @@ export const ReservasPage = memo(function ReservasPage({
                     <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
                 )}
 
-                <div className="flex-1 min-h-0 overflow-auto t-card">
+                <div className="overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-auto t-card">
                     {!cargadoInicial ? (
                         <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                             <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
@@ -368,7 +368,7 @@ export const ReservasPage = memo(function ReservasPage({
                     )}
                 </div>
 
-                <div className="flex items-center justify-between gap-3 flex-shrink-0 text-[11px] text-gray-400">
+                <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0 text-[11px] text-gray-400">
                     <span>
                         {totalElements} registro{totalElements === 1 ? '' : 's'}
                         {' · '}página {totalPages === 0 ? 0 : page + 1} de {totalPages}
@@ -409,6 +409,7 @@ export const ReservasPage = memo(function ReservasPage({
                             onCambiarHabitacion={handleCambiarHabitacion}
                             onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
+                            refreshSignal={refreshSignal}
                         />
                     </div>
                 ) : (
@@ -428,6 +429,7 @@ export const ReservasPage = memo(function ReservasPage({
                             onCambiarHabitacion={handleCambiarHabitacion}
                             onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
+                            refreshSignal={refreshSignal}
                         />
                     </BottomSheet>
                 )

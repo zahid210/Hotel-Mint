@@ -231,11 +231,11 @@ export const LimpiezaPage = memo(function LimpiezaPage({
     }
 
     return (
-        <div className="flex gap-5 h-full min-h-0">
-            <div className="flex-1 min-w-0 flex flex-col gap-4 min-h-0">
+        <div className="flex gap-5 lg:h-full lg:min-h-0">
+            <div className="flex-1 min-w-0 flex flex-col gap-4 lg:min-h-0">
 
                 {/* ── Stats: tarjetas minimalistas ──────────────────── */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 flex-shrink-0">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3 flex-shrink-0">
                     {[
                         { label: 'Limpieza',      value: stats.limpieza,      color: 'text-blue-600',    filtro: 'LIMPIEZA'      },
                         { label: 'Urgentes hoy',  value: stats.urgentes,      color: 'text-violet-600',  filtro: 'URGENTES'      },
@@ -261,14 +261,14 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                     }
                                 }}
                                 className={[
-                                    't-card t-card-hover p-3.5 flex flex-col justify-center',
+                                    't-card t-card-hover p-2.5 sm:p-3.5 flex flex-col justify-center',
                                     'cursor-pointer',
                                     'focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none',
                                     activo ? 'ring-2 ring-brand' : '',
                                 ].join(' ')}
                             >
                                 <div className="t-label mb-1">{s.label}</div>
-                                <div className={`text-[20px] font-semibold leading-none font-mono tracking-tight
+                                <div className={`text-[18px] sm:text-[20px] font-semibold leading-none font-mono tracking-tight
                                     ${activo ? 'text-brand' : s.color}`}>
                                     {s.value}
                                 </div>
@@ -304,7 +304,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                             aria-label="Filtrar por piso"
                             value={filtroPiso}
                             onChange={e => setFiltroPiso(e.target.value === 'TODOS' ? 'TODOS' : Number(e.target.value))}
-                            className="t-input w-auto py-1 text-[12px]"
+                            className="t-input w-full sm:w-auto py-1.5 sm:py-1 text-[12px]"
                         >
                             <option value="TODOS">Todos los pisos</option>
                             {todosLosPisos.map(p => (
@@ -337,7 +337,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                 )}
 
                 {/* ── Contenido principal: Urgentes arriba + Grid por pisos ── */}
-                <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-1">
+                <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto space-y-6 px-0.5 sm:px-1">
                     {!cargadoInicial ? (
                         <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                             <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
@@ -376,10 +376,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                         <div className="flex-1 h-px bg-violet-200/70" />
                                     </div>
 
-                                    <div
-                                        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))' }}
-                                        className="grid gap-2.5"
-                                    >
+                                    <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
                                         {urgentesDestacadas.map(hab => (
                                             <LimpiezaRoomCard
                                                 key={hab.id}
@@ -409,10 +406,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                             <div className="flex-1 h-px bg-gray-200/60" />
                                         </div>
 
-                                        <div
-                                            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))' }}
-                                            className="grid gap-2.5"
-                                        >
+                                        <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-2.5">
                                             {delPiso.map(hab => (
                                                 <LimpiezaRoomCard
                                                     key={hab.id}

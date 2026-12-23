@@ -2,6 +2,7 @@ package com.hotel.backoffice.config;
 
 import com.hotel.backoffice.security.JwtAuthFilter;
 import com.hotel.backoffice.security.UserDetailsServiceImpl;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -110,6 +111,7 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         // ── Rutas públicas ──────────────────────────
                         .requestMatchers(
                                 "/api/v1/auth/login",

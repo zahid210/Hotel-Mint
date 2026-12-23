@@ -6,6 +6,7 @@ import { useThemeStore, aplicarTema, esOscuro } from '@/store/useThemeStore'
 import { PrivateRoute } from '@/components/PrivateRoute'
 import { Modal } from '@/components/Modal'
 import { type Pagina, leerPaginaDeUbicacion, rutaDePagina } from '@/lib/rutas'
+import { useEventosTiempoReal, type TemaTiempoReal } from '@/lib/useEventosTiempoReal'
 import type { Reserva } from '@/services/reservaService'
 import {
     IconDashboard, IconCalendar, IconSparkles, IconBell,
@@ -103,7 +104,15 @@ export default function App() {
   const [pedidoReserva,   setPedidoReserva]   = useState<Reserva | null>(null)
   const [mensaje,         setMensaje]         = useState<string | null>(null)
   const [sidebarAbierto,  setSidebarAbierto]  = useState(false)
-  const [versionReservas, setVersionReservas] = useState(0)
+  const [senales, setSenales] = useState({
+    habitaciones: 0,
+    reservas:     0,
+    pedidos:      0,
+    menu:         0,
+    usuarios:     0,
+    reportes:     0,
+    auditorias:   0,
+  })
 
   const timerToast = useRef<number | undefined>(undefined)
   const prevAuthRef = useRef(isAuth)
@@ -150,7 +159,31 @@ export default function App() {
   const abrirPedidoParaReserva = useCallback((reserva: Reserva) => {
     setPedidoReserva(reserva)
   }, [])
-  const notificarCambioReservas = useCallback(() => setVersionReservas(v => v + 1), [])
+  const notificarCambioReservas = useCallback(() => {
+    setSenales(prev => ({
+      ...prev,
+      habitaciones: prev.habitaciones + 1,
+      reservas:     prev.reservas + 1,
+      pedidos:      prev.pedidos + 1,
+    }))
+  }, [])
+  const handleTemasRealtime = useCallback((temas: TemaTiempoReal[]) => {
+    setSenales(prev => {
+      const next = { ...prev }
+      let cambio = false
+      for (const t of temas) {
+        if (t === 'habitaciones') { next.habitaciones += 1; cambio = true }
+        else if (t === 'reservas' || t === 'pagos') { next.reservas += 1; cambio = true }
+        else if (t === 'pedidos') { next.pedidos += 1; cambio = true }
+        else if (t === 'menu') { next.menu += 1; cambio = true }
+        else if (t === 'usuarios') { next.usuarios += 1; cambio = true }
+        else if (t === 'reportes') { next.reportes += 1; cambio = true }
+        else if (t === 'auditorias') { next.auditorias += 1; cambio = true }
+      }
+      return cambio ? next : prev
+    })
+  }, [])
+  useEventosTiempoReal(isAuth, handleTemasRealtime)
   const onLoginExitoso = useCallback(() => mostrarMensaje('Sesión iniciada'), [mostrarMensaje])
 
   const handleLogout = useCallback(async () => {
@@ -266,7 +299,7 @@ export default function App() {
   return (
       <PrivateRoute onLogin={onLoginExitoso}>
 
-        <div className="flex h-screen overflow-hidden">
+        <div className="flex h-[100dvh] overflow-hidden">
 
           {/* Overlay oscuro del sidebar en móvil */}
           {tieneSidebar && sidebarAbierto && (
@@ -421,98 +454,107 @@ export default function App() {
               </div>
             </header>
 
-            <div className="flex-1 overflow-hidden p-4 lg:p-6">
+            <div className="flex-1 overflow-y-auto lg:overflow-hidden p-3.5 sm:p-4 lg:p-6">
               {esRecepcionista && montada('dashboard') && (
-                  <div className={paginaEfectiva === 'dashboard' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'dashboard' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
                       <DashboardPage
                           onNuevaReserva={abrirModal}
                           onNuevoPedido={abrirPedidoParaReserva}
                           onMensaje={mostrarMensaje}
-                          refreshSignal={versionReservas}
+                          refreshSignal={senales.habitaciones + senales.reservas + senales.pedidos}
                           activa={paginaEfectiva === 'dashboard'}
                       />
                     </Suspense>
                   </div>
               )}
               {!esAdmin && montada('limpieza') && (
-                  <div className={paginaEfectiva === 'limpieza' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'limpieza' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando limpieza..." />}>
                       <LimpiezaPage
                           onMensaje={mostrarMensaje}
-                          refreshSignal={versionReservas}
+                          refreshSignal={senales.habitaciones + senales.reservas}
                           activa={paginaEfectiva === 'limpieza'}
                       />
                     </Suspense>
                   </div>
               )}
               {esRecepcionista && montada('reservas') && (
-                  <div className={paginaEfectiva === 'reservas' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'reservas' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando reservas..." />}>
                       <ReservasPage
                           onNuevaReserva={() => abrirModal()}
                           onNuevoPedido={abrirPedidoParaReserva}
                           onMensaje={mostrarMensaje}
-                          refreshSignal={versionReservas}
+                          refreshSignal={senales.reservas + senales.habitaciones + senales.pedidos}
                           activa={paginaEfectiva === 'reservas'}
                       />
                     </Suspense>
                   </div>
               )}
               {esRecepcionista && montada('pedidos') && (
-                  <div className={paginaEfectiva === 'pedidos' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'pedidos' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando pedidos..." />}>
                       <PedidosPage
                           onMensaje={mostrarMensaje}
                           onCambio={notificarCambioReservas}
-                          refreshSignal={versionReservas}
+                          refreshSignal={senales.pedidos + senales.menu + senales.reservas}
                           activa={paginaEfectiva === 'pedidos'}
                       />
                     </Suspense>
                   </div>
               )}
               {esAdmin && montada('reportes') && (
-                  <div className={paginaEfectiva === 'reportes' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'reportes' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando reportes..." />}>
-                      <ReportesPage activa={paginaEfectiva === 'reportes'} />
+                      <ReportesPage
+                          refreshSignal={senales.reportes}
+                          activa={paginaEfectiva === 'reportes'}
+                      />
                     </Suspense>
                   </div>
               )}
               {esAdmin && montada('habitaciones') && (
-                  <div className={paginaEfectiva === 'habitaciones' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'habitaciones' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando habitaciones..." />}>
                       <HabitacionesPage
                           onMensaje={mostrarMensaje}
                           onCambio={notificarCambioReservas}
+                          refreshSignal={senales.habitaciones}
                           activa={paginaEfectiva === 'habitaciones'}
                       />
                     </Suspense>
                   </div>
               )}
               {esAdmin && montada('menu') && (
-                  <div className={paginaEfectiva === 'menu' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'menu' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando tienda..." />}>
                       <MenuPage
                           onMensaje={mostrarMensaje}
+                          refreshSignal={senales.menu + senales.pedidos}
                           activa={paginaEfectiva === 'menu'}
                       />
                     </Suspense>
                   </div>
               )}
               {esAdmin && montada('usuarios') && (
-                  <div className={paginaEfectiva === 'usuarios' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'usuarios' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando usuarios..." />}>
                       <UsuariosPage
                           onMensaje={mostrarMensaje}
+                          refreshSignal={senales.usuarios}
                           activa={paginaEfectiva === 'usuarios'}
                       />
                     </Suspense>
                   </div>
               )}
               {esAdmin && montada('auditorias') && (
-                  <div className={paginaEfectiva === 'auditorias' ? 'h-full animate-viewEnter' : 'hidden'}>
+                  <div className={paginaEfectiva === 'auditorias' ? 'lg:h-full animate-viewEnter' : 'hidden'}>
                     <Suspense fallback={<Fallback texto="Cargando auditoría..." />}>
-                      <AuditoriasPage activa={paginaEfectiva === 'auditorias'} />
+                      <AuditoriasPage
+                          refreshSignal={senales.auditorias}
+                          activa={paginaEfectiva === 'auditorias'}
+                      />
                     </Suspense>
                   </div>
               )}
@@ -533,7 +575,7 @@ export default function App() {
                           walkInInicial={walkInInicial}
                           onSuccess={(creada) => {
                             cerrarModal()
-                            setVersionReservas(v => v + 1)
+                            notificarCambioReservas()
                             mostrarMensaje(
                                 creada?.estado === 'CHECKIN'
                                     ? `Entrada registrada en Hab. ${creada.habitacionNumero}`
@@ -555,7 +597,7 @@ export default function App() {
                     onCerrar={() => setPedidoReserva(null)}
                     onCreado={(creado) => {
                       setPedidoReserva(null)
-                      setVersionReservas(v => v + 1)
+                      notificarCambioReservas()
                       mostrarMensaje(
                           creado.estado === 'ENTREGADO'
                               ? `Pedido entregado en Hab. ${creado.habitacionNumero} — sumado al consumo`
@@ -573,8 +615,9 @@ export default function App() {
                   aria-live="polite"
                   className="fixed left-1/2 -translate-x-1/2 z-50
                   bg-gray-900 text-gray-50 text-[12px] font-medium
-                  px-5 py-2.5 rounded-lg shadow-modal
-                  bottom-16 lg:bottom-5 animate-slideUp"
+                  px-4 sm:px-5 py-2.5 rounded-lg shadow-modal
+                  max-w-[calc(100vw-2rem)] text-center
+                  bottom-4 lg:bottom-5 animate-slideUp"
               >
                 {mensaje}
               </div>

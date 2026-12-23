@@ -5,6 +5,7 @@ import com.hotel.backoffice.dto.request.TipoHabitacionRequestDTO;
 import com.hotel.backoffice.dto.response.TipoHabitacionResponseDTO;
 import com.hotel.backoffice.entity.TipoHabitacion;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.HabitacionRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
 import com.hotel.backoffice.repository.TipoHabitacionRepository;
@@ -29,6 +30,7 @@ public class TipoHabitacionService {
     private final HabitacionRepository     habitacionRepo;
     private final ReservaRepository        reservaRepo;
     private final AuditoriaService         auditoriaService;
+    private final RealtimeEventService     realtimeEvents;
 
     @Transactional(readOnly = true)
     @Cacheable(value = CacheConfig.CACHE_TIPOS_HABITACION, key = "'todos'")
@@ -64,6 +66,7 @@ public class TipoHabitacionService {
         auditoriaService.registrar("CREAR_TIPO_HABITACION", "TipoHabitacion", creado.getId(),
                 "Tipo '" + creado.getNombre() + "' creado (cap. " + creado.getCapacidad()
                         + ", S/ " + creado.getPrecioBase() + ")");
+        realtimeEvents.publicar("habitaciones", "auditorias");
         return TipoHabitacionResponseDTO.from(creado, 0L);
     }
 
@@ -107,6 +110,7 @@ public class TipoHabitacionService {
         auditoriaService.registrar("ACTUALIZAR_TIPO_HABITACION", "TipoHabitacion", guardado.getId(),
                 "Tipo '" + guardado.getNombre() + "' actualizado (cap. " + guardado.getCapacidad()
                         + ", S/ " + guardado.getPrecioBase() + ", " + totalHabs + " habitaciones)");
+        realtimeEvents.publicar("habitaciones", "reportes", "auditorias");
         return TipoHabitacionResponseDTO.from(guardado, totalHabs);
     }
 
@@ -130,6 +134,7 @@ public class TipoHabitacionService {
         tipoRepo.delete(tipo);
         auditoriaService.registrar("ELIMINAR_TIPO_HABITACION", "TipoHabitacion", id,
                 "Tipo de habitación '" + tipo.getNombre() + "' eliminado");
+        realtimeEvents.publicar("habitaciones", "auditorias");
     }
 
     private static String normalizarNombre(String raw) {

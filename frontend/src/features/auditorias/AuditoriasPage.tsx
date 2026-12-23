@@ -88,10 +88,11 @@ function describirEntidad(entidad: string) {
 }
 
 interface Props {
+    refreshSignal?: number
     activa?: boolean
 }
 
-export function AuditoriasPage({ activa = true }: Props) {
+export function AuditoriasPage({ refreshSignal = 0, activa = true }: Props) {
     const [registros,        setRegistros]        = useState<AuditoriaRegistro[]>([])
     const [cargadoInicial,   setCargadoInicial]   = useState(false)
     const [refrescando,      setRefrescando]      = useState(false)
@@ -110,6 +111,7 @@ export function AuditoriasPage({ activa = true }: Props) {
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
     useEffect(() => {
         const timer = window.setTimeout(() => {
@@ -162,6 +164,12 @@ export function AuditoriasPage({ activa = true }: Props) {
     useEffect(() => { void cargar(false) }, [cargar])
 
     useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false)
+    }, [refreshSignal, activa, cargar])
+
+    useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
             void cargar(false)
         }
@@ -207,7 +215,7 @@ export function AuditoriasPage({ activa = true }: Props) {
     const hayFiltrosFecha = Boolean(desde || hasta)
 
     return (
-        <div className="flex flex-col h-full min-h-0 gap-4">
+        <div className="flex flex-col lg:h-full lg:min-h-0 gap-4">
             {/* ── Fila superior: categorías rápidas y acciones ── */}
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
                 <div className="t-seg">
@@ -247,7 +255,7 @@ export function AuditoriasPage({ activa = true }: Props) {
                     aria-label="Filtrar por módulo"
                     value={entidad}
                     onChange={e => { setEntidad(e.target.value); setPage(0) }}
-                    className="t-input w-auto min-w-[165px]"
+                    className="t-input w-full sm:w-auto sm:min-w-[165px]"
                 >
                     <option value="">Todos los módulos</option>
                     {ENTIDADES.map(ent => (
@@ -255,13 +263,13 @@ export function AuditoriasPage({ activa = true }: Props) {
                     ))}
                 </select>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto">
                     <input
                         type="date"
                         value={desde}
                         onChange={e => { setDesde(e.target.value); setPage(0) }}
                         aria-label="Fecha desde"
-                        className="t-input w-auto py-1"
+                        className="t-input flex-1 min-w-[130px] sm:flex-none sm:w-auto py-1"
                     />
                     <span className="text-[12px] text-gray-400">→</span>
                     <input
@@ -269,7 +277,7 @@ export function AuditoriasPage({ activa = true }: Props) {
                         value={hasta}
                         onChange={e => { setHasta(e.target.value); setPage(0) }}
                         aria-label="Fecha hasta"
-                        className="t-input w-auto py-1"
+                        className="t-input flex-1 min-w-[130px] sm:flex-none sm:w-auto py-1"
                     />
                     {hayFiltrosFecha && (
                         <button
@@ -296,7 +304,7 @@ export function AuditoriasPage({ activa = true }: Props) {
                 <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
-            <div className="flex-1 min-h-0 overflow-auto t-card">
+            <div className="overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-auto t-card">
                 {!cargadoInicial ? (
                     <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                         <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
@@ -352,7 +360,7 @@ export function AuditoriasPage({ activa = true }: Props) {
                 )}
             </div>
 
-            <div className="flex items-center justify-between gap-3 flex-shrink-0 text-[11px] text-gray-400">
+            <div className="flex items-center justify-between gap-2 flex-wrap flex-shrink-0 text-[11px] text-gray-400">
                 <span>
                     {totalElements} evento{totalElements === 1 ? '' : 's'}
                     {' · '}página {totalPages === 0 ? 0 : page + 1} de {totalPages}

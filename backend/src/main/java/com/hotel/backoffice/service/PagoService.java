@@ -11,6 +11,7 @@ import com.hotel.backoffice.entity.Reserva;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.PagoRepository;
 import com.hotel.backoffice.repository.ReservaRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
@@ -40,8 +41,9 @@ public class PagoService {
     private final PagoRepository    pagoRepo;
     private final ReservaRepository reservaRepo;
     private final UsuarioRepository usuarioRepo;
-    private final AuditoriaService  auditoriaService;
-    private final Clock             clock;
+    private final AuditoriaService     auditoriaService;
+    private final RealtimeEventService realtimeEvents;
+    private final Clock                clock;
 
     // ── Registrar un pago para una reserva ────────────────────
     @CacheEvict(value = CacheConfig.CACHE_REPORTES, allEntries = true)
@@ -102,6 +104,8 @@ public class PagoService {
         auditoriaService.registrar("REGISTRO_PAGO", "Pago", guardado.getId(),
                 "Pago de S/ " + guardado.getMonto() + " registrado para reserva en hab. "
                         + reserva.getHabitacion().getNumero());
+
+        realtimeEvents.publicar("reservas", "pagos", "reportes", "auditorias");
 
         return PagoResponseDTO.from(guardado);
     }

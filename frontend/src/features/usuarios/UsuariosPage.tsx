@@ -16,6 +16,7 @@ import { capitalizar, formatFechaHora, normalizarTexto } from '@/lib/format'
 
 interface Props {
     onMensaje: (texto: string) => void
+    refreshSignal?: number
     activa?: boolean
 }
 
@@ -36,7 +37,7 @@ const CONST_ROL: Record<RolState, string> = {
     LIMPIEZA:      'bg-teal-50 text-teal-700 border-teal-200',
 }
 
-export function UsuariosPage({ onMensaje, activa = true }: Props) {
+export function UsuariosPage({ onMensaje, refreshSignal = 0, activa = true }: Props) {
     const miUsername = useAuthStore(s => s.username)
     const logout = useAuthStore(s => s.logout)
 
@@ -68,6 +69,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
     const esMiCuenta = useCallback(
         (u: Usuario | null) => Boolean(u && miUsername && u.username.toLowerCase() === miUsername.toLowerCase()),
@@ -98,6 +100,12 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     }, [])
 
     useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false)
+    }, [refreshSignal, activa, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
@@ -318,33 +326,33 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
     }
 
     return (
-        <div className="flex flex-col h-full min-h-0 gap-4">
+        <div className="flex flex-col lg:h-full lg:min-h-0 gap-4">
 
             {/* ── KPIs del equipo ─────────────────────────────────── */}
             {cargadoInicial && (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 flex-shrink-0">
-                    <div className="t-card px-4 py-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 flex-shrink-0">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Equipo activo</div>
-                        <div className="text-[20px] font-semibold font-mono text-ink mt-0.5">
+                        <div className="text-[18px] sm:text-[20px] font-semibold font-mono text-ink mt-0.5">
                             {stats.activos}
                             <span className="text-[12px] font-normal text-gray-400"> / {stats.total}</span>
                         </div>
                     </div>
-                    <div className="t-card px-4 py-3">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Administradores</div>
-                        <div className="text-[20px] font-semibold font-mono text-ink mt-0.5">
+                        <div className="text-[18px] sm:text-[20px] font-semibold font-mono text-ink mt-0.5">
                             {stats.admins}
                         </div>
                     </div>
-                    <div className="t-card px-4 py-3">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Operación diaria</div>
-                        <div className="text-[13px] font-medium text-ink mt-1.5">
+                        <div className="text-[12px] sm:text-[13px] font-medium text-ink mt-1.5">
                             {stats.recepcion} recepción · {stats.limpieza} limpieza
                         </div>
                     </div>
-                    <div className="t-card px-4 py-3">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Sesiones activas</div>
-                        <div className={`text-[20px] font-semibold font-mono mt-0.5 ${
+                        <div className={`text-[18px] sm:text-[20px] font-semibold font-mono mt-0.5 ${
                             stats.sesiones > 0 ? 'text-emerald-600' : 'text-gray-400'
                         }`}>
                             {stats.sesiones}
@@ -377,7 +385,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                     aria-label="Filtrar por estado"
                     value={filtroEstado}
                     onChange={e => setFiltroEstado(e.target.value as FiltroEstado)}
-                    className="t-input w-auto min-w-[125px]"
+                    className="t-input w-full sm:w-auto sm:min-w-[125px]"
                 >
                     <option value="TODOS">Todos</option>
                     <option value="ACTIVOS">Solo activos</option>
@@ -407,7 +415,7 @@ export function UsuariosPage({ onMensaje, activa = true }: Props) {
                 <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
-            <div className="flex-1 min-h-0 overflow-auto t-card">
+            <div className="overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-auto t-card">
                 {!cargadoInicial ? (
                     <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                         <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />

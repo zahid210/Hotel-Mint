@@ -6,6 +6,7 @@ import com.hotel.backoffice.entity.SesionUsuario;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.exception.*;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.SesionUsuarioRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.JwtTokenProvider;
@@ -38,6 +39,7 @@ public class AuthService {
     private final LoginRateLimiter         rateLimiter;
     private final AuditoriaService         auditoriaService;
     private final SesionCacheService       sesionCache;
+    private final RealtimeEventService     realtimeEvents;
     private final Clock                    clock;
 
     public record LoginResult(AuthResponseDTO usuario, String accessToken, String refreshToken) {}
@@ -86,6 +88,8 @@ public class AuthService {
         auditoriaService.registrarEventoSeguridad(usuario.getUsername(), usuario.getId(),
                 "LOGIN_EXITOSO", "SesionUsuario", sesion.getId(),
                 "Inicio de sesión correcto (" + usuario.getRol() + ").");
+
+        realtimeEvents.publicar("usuarios", "auditorias");
 
         return emitirTokens(usuario, sesion, refreshJti);
     }
@@ -171,6 +175,7 @@ public class AuthService {
                         sesion.getUsuario().getUsername(), sesion.getUsuario().getId(),
                         "LOGOUT", "SesionUsuario", sesion.getId(),
                         "Cierre de sesión registrado.");
+                realtimeEvents.publicar("usuarios", "auditorias");
             }
         });
         sesionCache.invalidar(sid);
@@ -207,6 +212,8 @@ public class AuthService {
 
         auditoriaService.registrar("CREAR_USUARIO", "Usuario", nuevo.getId(),
                 "Usuario " + nuevo.getUsername() + " registrado con rol " + nuevo.getRol());
+
+        realtimeEvents.publicar("usuarios", "auditorias");
 
         return new AuthResponseDTO(nuevo.getUsername(), nuevo.getNombre(), nuevo.getRol().name());
     }

@@ -78,7 +78,7 @@ export function BottomSheet({ ariaLabel, onCerrar, children }: Props) {
                 tabIndex={-1}
                 className="lg:hidden fixed inset-x-0 bottom-0 z-50
                 bg-white border-t border-gray-200/40 glass-strong rounded-t-xl
-                shadow-modal max-h-[85vh] overflow-y-auto focus:outline-none
+                shadow-modal max-h-[85dvh] overflow-y-auto focus:outline-none
                 animate-slideUp"
                 role="dialog"
                 aria-modal="true"

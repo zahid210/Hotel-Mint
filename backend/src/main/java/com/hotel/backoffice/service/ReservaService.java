@@ -11,6 +11,7 @@ import com.hotel.backoffice.entity.Huesped.TipoDocumento;
 import com.hotel.backoffice.entity.Pago.EstadoPago;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.*;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.*;
 import com.hotel.backoffice.security.UserPrincipal;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,6 +48,7 @@ public class ReservaService {
     private final PedidoRepository     pedidoRepo;
     private final PagoRepository       pagoRepo;
     private final AuditoriaService     auditoriaService;
+    private final RealtimeEventService realtimeEvents;
     private final Clock                clock;
 
     @Autowired
@@ -58,6 +60,7 @@ public class ReservaService {
             PedidoRepository pedidoRepo,
             PagoRepository pagoRepo,
             AuditoriaService auditoriaService,
+            RealtimeEventService realtimeEvents,
             Clock clock) {
         this.reservaRepo = reservaRepo;
         this.habitacionRepo = habitacionRepo;
@@ -66,7 +69,24 @@ public class ReservaService {
         this.pedidoRepo = pedidoRepo;
         this.pagoRepo = pagoRepo;
         this.auditoriaService = auditoriaService;
+        this.realtimeEvents = realtimeEvents;
         this.clock = clock;
+    }
+
+    public ReservaService(
+            ReservaRepository reservaRepo,
+            HabitacionRepository habitacionRepo,
+            HuespedRepository huespedRepo,
+            UsuarioRepository usuarioRepo,
+            PedidoRepository pedidoRepo,
+            PagoRepository pagoRepo,
+            AuditoriaService auditoriaService,
+            Clock clock) {
+        this(reservaRepo, habitacionRepo, huespedRepo, usuarioRepo, pedidoRepo, pagoRepo, auditoriaService, null, clock);
+    }
+
+    private void emitir(String... temas) {
+        if (realtimeEvents != null) realtimeEvents.publicar(temas);
     }
 
     private static final long MAX_NOCHES_RESERVA = 90;
@@ -365,6 +385,7 @@ public class ReservaService {
                 "Reserva creada" + (esCheckInInmediato ? " con check-in inmediato" : "")
                         + " para huésped " + huesped.getNombre() + " " + huesped.getApellido()
                         + " en habitación " + hab.getNumero());
+        emitir("reservas", "habitaciones", "reportes", "auditorias");
         return ReservaResponseDTO.from(guardada, BigDecimal.ZERO);
     }
 
@@ -454,6 +475,7 @@ public class ReservaService {
 
         auditoriaService.registrar("CHECKIN", "Reserva", id,
                 "Check-in realizado en habitación " + reserva.getHabitacion().getNumero());
+        emitir("reservas", "habitaciones", "reportes", "auditorias");
 
         return aDtoConPago(reserva);
     }
@@ -510,6 +532,7 @@ public class ReservaService {
                 "Estancia en hab. " + reserva.getHabitacion().getNumero()
                         + " extendida de " + salidaAnterior + " a " + nuevaSalida
                         + " (nuevo total: S/ " + reserva.calcularTotalEstancia() + ")");
+        emitir("reservas", "habitaciones", "reportes", "auditorias");
         return aDtoConPago(reserva);
     }
 
@@ -614,6 +637,7 @@ public class ReservaService {
                         + (actualizarTarifa
                                 ? " (tarifa S/ " + tarifaAnterior + " → S/ " + reserva.getPrecioNocheAcordado() + ")"
                                 : " (mantiene tarifa S/ " + tarifaAnterior + ")"));
+        emitir("reservas", "habitaciones", "reportes", "auditorias");
         return aDtoConPago(reserva);
     }
 
@@ -645,6 +669,7 @@ public class ReservaService {
         auditoriaService.registrar("CHECKOUT", "Reserva", id,
                 "Check-out realizado en habitación " + reserva.getHabitacion().getNumero()
                         + ". Total estancia: " + reserva.calcularTotalEstancia());
+        emitir("reservas", "habitaciones", "reportes", "auditorias");
 
         return aDtoConPago(reserva);
     }
@@ -684,6 +709,7 @@ public class ReservaService {
 
         auditoriaService.registrar("CANCELAR", "Reserva", id,
                 "Cancelación de reserva en habitación " + reserva.getHabitacion().getNumero());
+        emitir("reservas", "habitaciones", "reportes", "auditorias");
 
         return aDtoConPago(reserva);
     }

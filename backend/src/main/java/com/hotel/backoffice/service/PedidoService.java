@@ -8,6 +8,7 @@ import com.hotel.backoffice.entity.Pago.EstadoPago;
 import com.hotel.backoffice.entity.Pedido.EstadoPedido;
 import com.hotel.backoffice.entity.Reserva.EstadoReserva;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.*;
 import com.hotel.backoffice.security.UserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class PedidoService {
     private final UsuarioRepository  usuarioRepo;
     private final PagoRepository     pagoRepo;
     private final AuditoriaService   auditoriaService;
+    private final RealtimeEventService realtimeEvents;
 
     @Transactional(readOnly = true)
     public List<PedidoResponseDTO> listar(String estado, UUID reservaId) {
@@ -234,6 +236,7 @@ public class PedidoService {
                 "Pedido registrado" + (entregarAhora ? " y entregado" : "")
                         + " para hab. " + reserva.getHabitacion().getNumero()
                         + " por S/ " + guardado.getTotal());
+        realtimeEvents.publicar("pedidos", "reservas", "menu", "reportes", "auditorias");
         return PedidoResponseDTO.from(guardado);
     }
 
@@ -315,6 +318,7 @@ public class PedidoService {
         auditoriaService.registrar("CAMBIO_ESTADO_PEDIDO", "Pedido", guardado.getId(),
                 "Pedido hab. " + reserva.getHabitacion().getNumero()
                         + " cambió de " + actual + " a " + nuevo + " (S/ " + guardado.getTotal() + ")");
+        realtimeEvents.publicar("pedidos", "reservas", "menu", "reportes", "auditorias");
         return PedidoResponseDTO.from(guardado);
     }
 

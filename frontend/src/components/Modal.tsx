@@ -98,7 +98,7 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
 
     const contenido = (
         <div
-            className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${abierto ? '' : 'pointer-events-none'}`}
+            className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 ${abierto ? '' : 'pointer-events-none'}`}
             role="dialog"
             aria-modal="true"
             aria-labelledby={tituloId}
@@ -114,11 +114,11 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
                 ref={dialogRef}
                 tabIndex={-1}
                 className={`relative glass-strong rounded-lg
-                          w-full max-w-md p-6 max-h-[90vh] overflow-y-auto
+                          w-full max-w-md p-4 sm:p-6 max-h-[90dvh] overflow-y-auto
                           shadow-modal focus:outline-none
                           ${abierto ? 'animate-modal-enter' : 'animate-modal-exit'}`}
             >
-                <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
                     <h2 id={tituloId} className="text-[15px] font-semibold text-ink">
                         {titulo}
                     </h2>
@@ -126,7 +126,7 @@ export function Modal({ abierto, titulo, onCerrar, children }: Props) {
                         type="button"
                         onClick={() => onCerrarRef.current()}
                         aria-label="Cerrar"
-                        className="w-7 h-7 flex items-center justify-center t-dot
+                        className="w-7 h-7 flex-shrink-0 flex items-center justify-center t-dot
                                    bg-gray-100 text-gray-500 hover:bg-gray-200
                                    hover:text-ink transition-colors"
                     >

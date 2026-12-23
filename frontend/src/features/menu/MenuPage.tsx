@@ -14,6 +14,7 @@ import {
 
 interface Props {
     onMensaje: (texto: string) => void
+    refreshSignal?: number
     activa?: boolean
 }
 
@@ -43,7 +44,7 @@ function validarStockOpcional(valor: string): { valor: number | null; error: str
     return { valor: n, error: null }
 }
 
-export function MenuPage({ onMensaje, activa = true }: Props) {
+export function MenuPage({ onMensaje, refreshSignal = 0, activa = true }: Props) {
     const rol = useAuthStore(s => s.rol)
     const esAdmin = rol === 'ADMIN'
 
@@ -68,6 +69,7 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
     const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
@@ -93,6 +95,12 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
     }, [])
 
     useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false)
+    }, [refreshSignal, activa, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
@@ -247,41 +255,45 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
     const stockCeroEnModal = stockInput.trim() === '0'
 
     return (
-        <div className="flex flex-col h-full min-h-0 gap-4">
+        <div className="flex flex-col lg:h-full lg:min-h-0 gap-4">
 
             {/* ── KPIs de la tienda ───────────────────────────────── */}
             {cargadoInicial && (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 flex-shrink-0">
-                    <div className="t-card px-4 py-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 flex-shrink-0">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Catálogo</div>
-                        <div className="text-[20px] font-semibold font-mono text-ink mt-0.5">
-                            {stats.total}
-                            <span className="text-[11px] font-sans font-normal text-gray-400 ml-1.5">
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 mt-0.5">
+                            <span className="text-[18px] sm:text-[20px] font-semibold font-mono text-ink">
+                                {stats.total}
+                            </span>
+                            <span className="text-[11px] font-sans font-normal text-gray-400">
                                 {stats.disponibles} disponibles
                             </span>
                         </div>
                     </div>
-                    <div className="t-card px-4 py-3">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Agotados</div>
-                        <div className={`text-[20px] font-semibold font-mono mt-0.5 ${
+                        <div className={`text-[18px] sm:text-[20px] font-semibold font-mono mt-0.5 ${
                             stats.agotados > 0 ? 'text-red-500' : 'text-gray-400'
                         }`}>
                             {stats.agotados}
                         </div>
                     </div>
-                    <div className="t-card px-4 py-3">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Stock bajo (≤ {STOCK_BAJO_LIMITE})</div>
-                        <div className={`text-[20px] font-semibold font-mono mt-0.5 ${
+                        <div className={`text-[18px] sm:text-[20px] font-semibold font-mono mt-0.5 ${
                             stats.stockBajo > 0 ? 'text-amber-600' : 'text-gray-400'
                         }`}>
                             {stats.stockBajo}
                         </div>
                     </div>
-                    <div className="t-card px-4 py-3">
+                    <div className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="t-label">Ventas entregadas</div>
-                        <div className="text-[20px] font-semibold font-mono text-emerald-600 mt-0.5">
-                            {formatSoles(stats.totalIngresos)}
-                            <span className="text-[11px] font-sans font-normal text-gray-400 ml-1.5">
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 mt-0.5">
+                            <span className="text-[18px] sm:text-[20px] font-semibold font-mono text-emerald-600">
+                                {formatSoles(stats.totalIngresos)}
+                            </span>
+                            <span className="text-[11px] font-sans font-normal text-gray-400">
                                 {stats.totalUnidades} uds.
                             </span>
                         </div>
@@ -330,7 +342,7 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
                 <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
             )}
 
-            <div className="flex-1 min-h-0 overflow-auto t-card">
+            <div className="overflow-x-auto lg:flex-1 lg:min-h-0 lg:overflow-auto t-card">
                 {!cargadoInicial ? (
                     <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                         <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
@@ -502,7 +514,7 @@ export function MenuPage({ onMensaje, activa = true }: Props) {
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label className="t-label" htmlFor="mi-precio">
                                 Precio (S/) *

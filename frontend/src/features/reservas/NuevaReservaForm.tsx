@@ -345,7 +345,7 @@ export function NuevaReservaForm({ habitacionInicialId = null, walkInInicial = f
                 )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="tipoDocumento" className={lbl}>Tipo doc.</label>
                     <select id="tipoDocumento" {...register('tipoDocumento')} className={campo}>
@@ -433,7 +433,7 @@ export function NuevaReservaForm({ habitacionInicialId = null, walkInInicial = f
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="telefonoHuesped" className={lbl}>Teléfono / WhatsApp</label>
                     <input
@@ -470,7 +470,7 @@ export function NuevaReservaForm({ habitacionInicialId = null, walkInInicial = f
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="fechaEntrada" className={lbl}>Fecha entrada *</label>
                     <input
@@ -507,7 +507,7 @@ export function NuevaReservaForm({ habitacionInicialId = null, walkInInicial = f
                 </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label htmlFor="fechaSalida" className={lbl}>Fecha salida *</label>
                     <input

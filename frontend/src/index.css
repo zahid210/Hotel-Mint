@@ -161,20 +161,23 @@ body {
 
   /* ── Tablas ───────────────────────────────────────────── */
   .t-th {
-    @apply px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 whitespace-nowrap;
+    @apply px-3 sm:px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-500 whitespace-nowrap;
   }
   .t-td {
-    @apply px-4 py-3 text-xs whitespace-nowrap;
+    @apply px-3 sm:px-4 py-3 text-xs whitespace-nowrap;
   }
 
   /* ── Controles segmentados ────────────────────────────── */
   .t-seg {
-    @apply inline-flex items-center gap-1 rounded-md p-0.5;
+    @apply inline-flex items-center gap-1 rounded-md p-0.5 max-w-full overflow-x-auto;
     background-color: rgb(var(--seg));
     border: 1px solid rgb(var(--border));
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
+  .t-seg::-webkit-scrollbar { display: none; }
   .t-seg-btn {
-    @apply cursor-pointer rounded-md px-3 py-1 text-[12px] font-medium
+    @apply cursor-pointer rounded-md px-2.5 sm:px-3 py-1 text-[12px] font-medium whitespace-nowrap flex-shrink-0
            text-gray-500 transition-[background-color,color,box-shadow] duration-200 ease-out;
   }
   .t-seg-btn:hover { @apply text-gray-900; }

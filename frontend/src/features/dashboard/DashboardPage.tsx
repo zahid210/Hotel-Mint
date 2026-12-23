@@ -142,12 +142,12 @@ export const DashboardPage = memo(function DashboardPage({
     }, [cambiarHabitacion, onMensaje])
 
     return (
-        <div className="flex gap-5 h-full min-h-0">
+        <div className="flex gap-5 lg:h-full lg:min-h-0">
 
-            <div className="flex-1 min-w-0 flex flex-col gap-4 min-h-0">
+            <div className="flex-1 min-w-0 flex flex-col gap-4 lg:min-h-0">
 
                 {/* ── Stats clickeables ──────────────────────────────── */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 flex-shrink-0">
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3 flex-shrink-0">
                     {([
                         { label: 'Libres',       value: stats.libre,          color: 'text-emerald-600', filtro: 'LIBRE'        },
                         { label: 'Ocupadas',     value: stats.ocupada,        color: 'text-rose-600',    filtro: 'OCUPADA'      },
@@ -176,7 +176,7 @@ export const DashboardPage = memo(function DashboardPage({
                                     }
                                     : undefined}
                                 className={[
-                                    't-card p-3.5 flex flex-col justify-center',
+                                    't-card p-2.5 sm:p-3.5 flex flex-col justify-center',
                                     s.filtro ? 't-card-hover cursor-pointer' : '',
                                     s.filtro ? 'focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none' : '',
                                     activo ? 'ring-2 ring-brand' : '',
@@ -185,7 +185,7 @@ export const DashboardPage = memo(function DashboardPage({
                                 <div className="t-label mb-1">
                                     {s.label}
                                 </div>
-                                <div className={`text-[20px] font-semibold leading-none font-mono tracking-tight
+                                <div className={`text-[18px] sm:text-[20px] font-semibold leading-none font-mono tracking-tight
                                     ${activo ? 'text-brand' : s.color}`}>
                                     {s.value}
                                 </div>
@@ -243,7 +243,7 @@ export const DashboardPage = memo(function DashboardPage({
                 )}
 
                 {/* ── Grid por pisos ────────────────────────────────── */}
-                <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-1">
+                <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto space-y-6 px-0.5 sm:px-1">
                     {!cargadoInicial ? (
                         <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                             <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
@@ -282,10 +282,7 @@ export const DashboardPage = memo(function DashboardPage({
                                         <div className="flex-1 h-px bg-gray-200/60" />
                                     </div>
 
-                                    <div
-                                        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}
-                                        className="grid gap-2.5"
-                                    >
+                                    <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(145px,1fr))] gap-2.5">
                                         {delPiso.map(hab => (
                                             <RoomCard
                                                 key={hab.id}
@@ -328,6 +325,7 @@ export const DashboardPage = memo(function DashboardPage({
                             onCambiarHabitacion={handleCambiarHabitacion}
                             onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
+                            refreshSignal={refreshSignal}
                         />
                     </div>
                 ) : (
@@ -347,6 +345,7 @@ export const DashboardPage = memo(function DashboardPage({
                             onCambiarHabitacion={handleCambiarHabitacion}
                             onNuevoPedido={onNuevoPedido}
                             onMensaje={onMensaje}
+                            refreshSignal={refreshSignal}
                         />
                     </BottomSheet>
                 )

@@ -62,9 +62,9 @@ function StatCard({
     color?: string
 }) {
     return (
-        <div className="t-card p-4">
+        <div className="t-card p-3 sm:p-4">
             <div className="t-label mb-1">{label}</div>
-            <div className={`text-[22px] font-semibold font-mono tracking-tight ${color}`}>
+            <div className={`text-[18px] sm:text-[22px] font-semibold font-mono tracking-tight truncate ${color}`}>
                 {valor}
             </div>
             {sub && (
@@ -139,10 +139,11 @@ function exportarReporteCsv(reporte: ReporteCompleto) {
 }
 
 interface Props {
+    refreshSignal?: number
     activa?: boolean
 }
 
-export function ReportesPage({ activa = true }: Props) {
+export function ReportesPage({ refreshSignal = 0, activa = true }: Props) {
     const [reporte,        setReporte]        = useState<ReporteCompleto | null>(null)
     const [cargadoInicial, setCargadoInicial] = useState(false)
     const [refrescando,    setRefrescando]    = useState(false)
@@ -154,6 +155,7 @@ export function ReportesPage({ activa = true }: Props) {
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
     const cargar = useCallback(async (p: Periodo, ini?: string, fin?: string, manual = false) => {
         const id = ++secuencia.current
@@ -190,6 +192,14 @@ export function ReportesPage({ activa = true }: Props) {
         }
         void cargar(periodo)
     }, [periodo, cargar])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa && (periodo !== 'custom' || (fechaIni && fechaFin))) {
+            void cargar(periodo, fechaIni, fechaFin, false)
+        }
+    }, [refreshSignal, activa, periodo, fechaIni, fechaFin, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
@@ -232,7 +242,7 @@ export function ReportesPage({ activa = true }: Props) {
     const caja = reporte?.caja
 
     return (
-        <div className="flex flex-col gap-5 h-full min-h-0 overflow-y-auto pb-6">
+        <div className="flex flex-col gap-5 lg:h-full lg:min-h-0 lg:overflow-y-auto pb-6">
 
             {/* ── Selector de período ─────────────────────────────── */}
             <div className="flex items-center gap-2.5 flex-wrap flex-shrink-0">
@@ -255,25 +265,25 @@ export function ReportesPage({ activa = true }: Props) {
                 </div>
 
                 {periodo === 'custom' && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
                         <input
                             type="date" value={fechaIni}
                             onChange={e => setFechaIni(e.target.value)}
                             aria-label="Fecha inicio del reporte"
-                            className="t-input w-auto py-1"
+                            className="t-input flex-1 min-w-[130px] sm:flex-none sm:w-auto py-1"
                         />
                         <span className="text-[12px] text-gray-400">→</span>
                         <input
                             type="date" value={fechaFin}
                             onChange={e => setFechaFin(e.target.value)}
                             aria-label="Fecha fin del reporte"
-                            className="t-input w-auto py-1"
+                            className="t-input flex-1 min-w-[130px] sm:flex-none sm:w-auto py-1"
                         />
                         <button
                             type="button"
                             onClick={handleCustom}
                             disabled={!fechaIni || !fechaFin}
-                            className="t-btn-primary"
+                            className="t-btn-primary w-full sm:w-auto"
                         >
                             Aplicar
                         </button>
@@ -312,7 +322,7 @@ export function ReportesPage({ activa = true }: Props) {
             {reporte && (
                 <>
                     {/* ── KPIs principales ─────────────────────────────── */}
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 flex-shrink-0">
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 flex-shrink-0">
                         <StatCard
                             label="Cobrado en caja"
                             valor={S(caja?.totalCobrado ?? 0)}
@@ -382,7 +392,7 @@ export function ReportesPage({ activa = true }: Props) {
                                         const ancho = maxTotal > 0 ? (c.total / maxTotal) * 100 : 0
                                         return (
                                             <div key={c.username}>
-                                                <div className="flex items-center justify-between text-xs mb-1">
+                                                <div className="flex items-center justify-between gap-2 flex-wrap text-xs mb-1">
                                                     <span className="flex items-center gap-2 min-w-0">
                                                         <span className="font-medium text-ink truncate">
                                                             {c.nombre}
@@ -522,7 +532,7 @@ export function ReportesPage({ activa = true }: Props) {
                                     {reporte.rendimientoPorTipo.map(t => (
                                         <div
                                             key={t.tipo}
-                                            className="flex items-center justify-between text-xs py-1 border-b border-gray-50 last:border-0"
+                                            className="flex items-center justify-between gap-2 flex-wrap text-xs py-1.5 border-b border-gray-50 last:border-0"
                                         >
                                             <span className="flex items-center gap-1.5">
                                                 <span
@@ -531,7 +541,7 @@ export function ReportesPage({ activa = true }: Props) {
                                                 />
                                                 {t.tipo}
                                             </span>
-                                            <span className="flex gap-4 text-gray-500">
+                                            <span className="flex items-center gap-2.5 sm:gap-4 flex-wrap text-gray-500">
                                                 <span>{t.reservas} res.</span>
                                                 <span>{t.nochesVendidas}N</span>
                                                 <span>{pct(t.ocupacionPromedio)} oc.</span>
@@ -575,7 +585,7 @@ export function ReportesPage({ activa = true }: Props) {
 
                                         return (
                                             <div key={h.numero}>
-                                                <div className="flex items-center justify-between text-xs mb-1">
+                                                <div className="flex items-center justify-between gap-2 flex-wrap text-xs mb-1">
                                                     <span className="flex items-center gap-2">
                                                         <span className="text-gray-300 font-mono w-4">
                                                             {idx + 1}

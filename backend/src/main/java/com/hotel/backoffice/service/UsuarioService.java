@@ -5,6 +5,7 @@ import com.hotel.backoffice.dto.response.UsuarioResponseDTO;
 import com.hotel.backoffice.entity.Usuario;
 import com.hotel.backoffice.entity.Usuario.Rol;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.SesionUsuarioRepository;
 import com.hotel.backoffice.repository.UsuarioRepository;
 import com.hotel.backoffice.security.PasswordPolicy;
@@ -33,6 +34,7 @@ public class UsuarioService {
     private final PasswordEncoder          encoder;
     private final AuditoriaService         auditoriaService;
     private final SesionCacheService       sesionCache;
+    private final RealtimeEventService     realtimeEvents;
     private final Clock                    clock;
 
     private record ResumenSesion(LocalDateTime ultimoAcceso, long sesionesActivas) {}
@@ -82,6 +84,7 @@ public class UsuarioService {
 
         auditoriaService.registrar("CREAR_USUARIO", "Usuario", nuevo.getId(),
                 "Usuario " + nuevo.getUsername() + " creado con rol " + nuevo.getRol());
+        realtimeEvents.publicar("usuarios", "auditorias");
 
         return UsuarioResponseDTO.from(nuevo);
     }
@@ -135,6 +138,7 @@ public class UsuarioService {
 
         auditoriaService.registrar("ACTUALIZAR_USUARIO", "Usuario", guardado.getId(),
                 "Usuario " + guardado.getUsername() + " actualizado: rol=" + guardado.getRol() + ", activo=" + guardado.getActivo());
+        realtimeEvents.publicar("usuarios", "auditorias");
         return construirRespuesta(guardado);
     }
 
@@ -150,6 +154,7 @@ public class UsuarioService {
         sesionCache.invalidarTodas();
         auditoriaService.registrar("RESET_PASSWORD", "Usuario", guardado.getId(),
                 "Contraseña restablecida y sesiones revocadas para usuario " + guardado.getUsername());
+        realtimeEvents.publicar("usuarios", "auditorias");
         return construirRespuesta(guardado);
     }
 
@@ -162,6 +167,7 @@ public class UsuarioService {
         auditoriaService.registrar("CERRAR_SESIONES", "Usuario", u.getId(),
                 "Sesiones activas cerradas manualmente para " + u.getUsername()
                         + " (" + revocadas + " revocada" + (revocadas == 1 ? "" : "s") + ")");
+        realtimeEvents.publicar("usuarios", "auditorias");
         return revocadas;
     }
 

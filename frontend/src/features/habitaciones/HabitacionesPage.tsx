@@ -24,6 +24,7 @@ type FiltroEstadoHab = 'TODOS' | 'LIBRE' | 'OCUPADA' | 'LIMPIEZA' | 'MANTENIMIEN
 interface Props {
     onMensaje: (texto: string) => void
     onCambio?: () => void
+    refreshSignal?: number
     activa?: boolean
 }
 
@@ -37,7 +38,7 @@ const ordenarTipos = (lista: TipoHabitacionItem[]) =>
         a.precioBase - b.precioBase || a.nombre.localeCompare(b.nombre, 'es')
     )
 
-export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) {
+export function HabitacionesPage({ onMensaje, onCambio, refreshSignal = 0, activa = true }: Props) {
     const [vista,          setVista]          = useState<Vista>('PISOS')
     const [habitaciones,   setHabitaciones]   = useState<Habitacion[]>([])
     const [tipos,          setTipos]          = useState<TipoHabitacionItem[]>([])
@@ -90,6 +91,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
     const prevActivaRef = useRef(activa)
+    const prevSignalRef = useRef(refreshSignal)
 
     const cargar = useCallback(async (manual = false): Promise<boolean> => {
         const id = ++secuencia.current
@@ -119,6 +121,12 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
     }, [])
 
     useEffect(() => { void cargar(false) }, [cargar])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        if (activa) void cargar(false)
+    }, [refreshSignal, activa, cargar])
 
     useEffect(() => {
         if (activa && !prevActivaRef.current && yaCargoRef.current) {
@@ -481,20 +489,20 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
         : 0
 
     return (
-        <div className="flex flex-col h-full min-h-0 gap-4">
+        <div className="flex flex-col lg:h-full lg:min-h-0 gap-4">
 
             {/* ── KPIs ─────────────────────────────────────────── */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 flex-shrink-0">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 flex-shrink-0">
                 {[
                     { label: 'Habitaciones',    value: stats.total,         sub: `${stats.pisos} piso${stats.pisos === 1 ? '' : 's'} · ${stats.plazas} plazas`, color: 'text-ink' },
                     { label: 'Tipos y tarifas', value: stats.tipos,         sub: 'categorías activas', color: 'text-brand' },
                     { label: 'Libres',          value: stats.libres,        sub: 'disponibles ahora',  color: 'text-emerald-600' },
                     { label: 'Mantenimiento',   value: stats.mantenimiento, sub: 'fuera de servicio',  color: 'text-amber-600' },
                 ].map(s => (
-                    <div key={s.label} className="t-card px-4 py-3">
+                    <div key={s.label} className="t-card px-3 sm:px-4 py-2.5 sm:py-3">
                         <div className="text-[11px] font-medium text-gray-400">{s.label}</div>
-                        <div className="flex items-baseline gap-2 mt-1">
-                            <span className={`text-[22px] font-semibold font-mono leading-none ${s.color}`}>
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-1">
+                            <span className={`text-[19px] sm:text-[22px] font-semibold font-mono leading-none ${s.color}`}>
                                 {s.value}
                             </span>
                             <span className="text-[11px] text-gray-400 truncate">{s.sub}</span>
@@ -599,7 +607,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                         aria-label="Filtrar habitaciones por estado"
                         value={filtroEstado}
                         onChange={e => setFiltroEstado(e.target.value as FiltroEstadoHab)}
-                        className="t-input w-auto py-1 text-[12px] min-w-[140px]"
+                        className="t-input w-full sm:w-auto py-1.5 sm:py-1 text-[12px] sm:min-w-[140px]"
                     >
                         <option value="TODOS">Todos los estados</option>
                         <option value="LIBRE">Solo libres</option>
@@ -615,7 +623,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
             )}
 
             {/* ── Contenido principal ──────────────────────────── */}
-            <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
+            <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto pr-0.5">
                 {!cargadoInicial ? (
                     <div className="t-card flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
                         <span className="w-4 h-4 border-2 border-gray-200 border-t-brand t-spin animate-spin" />
@@ -1182,7 +1190,7 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                         />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label className="t-label" htmlFor="tipo-precio">Tarifa base / noche S/ *</label>
                             <input

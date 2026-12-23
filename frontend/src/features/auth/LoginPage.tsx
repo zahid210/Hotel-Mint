@@ -130,7 +130,7 @@ export function LoginPage({ onLogin }: Props) {
     const IconSaliendo = saliendo?.tipo === 'login' ? saliendo.opcion.icon : null
 
     return (
-        <div className="min-h-screen flex items-center justify-center p-5 antialiased relative overflow-x-clip">
+        <div className="min-h-[100dvh] flex items-center justify-center p-4 sm:p-5 antialiased relative overflow-x-clip">
 
             {/* Toggle de tema */}
             <button
@@ -195,7 +195,7 @@ export function LoginPage({ onLogin }: Props) {
                     {saliendo?.tipo === 'login' && (
                         <div
                             aria-hidden="true"
-                            className="absolute inset-x-0 top-0 t-card p-8 pointer-events-none select-none z-20 animate-exit-left"
+                            className="absolute inset-x-0 top-0 t-card p-6 sm:p-8 pointer-events-none select-none z-20 animate-exit-left"
                         >
                             <div className="flex items-center justify-between mb-6">
                                 <div className="flex items-center gap-2.5">
@@ -269,7 +269,7 @@ export function LoginPage({ onLogin }: Props) {
                         <div
                             key={accesoSel.rol}
                             style={{ animationDelay: '65ms' }}
-                            className="relative z-10 t-card p-8 animate-enter-from-left"
+                            className="relative z-10 t-card p-6 sm:p-8 animate-enter-from-left"
                         >
                             <div className="flex items-center justify-between mb-6">
                                 <div className="flex items-center gap-2.5">

@@ -6,6 +6,7 @@ import com.hotel.backoffice.dto.response.MenuItemResponseDTO;
 import com.hotel.backoffice.entity.MenuItem;
 import com.hotel.backoffice.entity.Pedido.EstadoPedido;
 import com.hotel.backoffice.exception.ResourceNotFoundException;
+import com.hotel.backoffice.realtime.RealtimeEventService;
 import com.hotel.backoffice.repository.MenuItemRepository;
 import com.hotel.backoffice.repository.PedidoItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class MenuService {
     private final MenuItemRepository    menuRepo;
     private final PedidoItemRepository  pedidoItemRepo;
     private final AuditoriaService      auditoriaService;
+    private final RealtimeEventService  realtimeEvents;
 
     private record VentasProducto(long unidades, BigDecimal ingresos) {}
 
@@ -76,6 +78,7 @@ public class MenuService {
         auditoriaService.registrar("CREAR_MENU_ITEM", "MenuItem", item.getId(),
                 "Producto '" + item.getNombre() + "' agregado (S/ " + item.getPrecio()
                         + (stock != null ? ", stock=" + stock : ", stock=ilimitado") + ")");
+        realtimeEvents.publicar("menu", "auditorias");
         return MenuItemResponseDTO.from(item);
     }
 
@@ -105,6 +108,7 @@ public class MenuService {
                 "Producto '" + guardado.getNombre() + "' actualizado (S/ " + guardado.getPrecio()
                         + ", disponible=" + guardado.getDisponible()
                         + ", stock=" + (guardado.getStock() != null ? guardado.getStock() : "ilimitado") + ")");
+        realtimeEvents.publicar("menu", "auditorias");
         return construirConVentas(guardado);
     }
 
@@ -123,6 +127,7 @@ public class MenuService {
         auditoriaService.registrar("ACTUALIZAR_MENU_ITEM", "MenuItem", guardado.getId(),
                 "Producto '" + guardado.getNombre() + "' marcado como "
                         + (disponible ? "disponible" : "agotado"));
+        realtimeEvents.publicar("menu", "auditorias");
         return construirConVentas(guardado);
     }
 
@@ -143,6 +148,7 @@ public class MenuService {
             auditoriaService.registrar("ELIMINAR_MENU_ITEM", "MenuItem", id,
                     "Producto '" + item.getNombre() + "' eliminado del catálogo");
         }
+        realtimeEvents.publicar("menu", "auditorias");
     }
 
     private Map<Integer, VentasProducto> cargarResumenVentas() {

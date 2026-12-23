@@ -80,11 +80,12 @@ interface Props {
     onCambiarHabitacion?: (id: string, payload: CambiarHabitacionPayload) => Promise<Reserva>
     onNuevoPedido?: (reserva: Reserva) => void
     onMensaje: (msg: string) => void
+    refreshSignal?: number
 }
 
 export function ReservaDetailPanel({
     reserva, procesando, hoy, onClose, onCheckIn, onCheckOut, onCancelar,
-    onExtender, onCambiarHabitacion, onNuevoPedido, onMensaje,
+    onExtender, onCambiarHabitacion, onNuevoPedido, onMensaje, refreshSignal = 0,
 }: Props) {
     const [confirmandoCancelacion, setConfirmandoCancelacion] = useState(false)
     const [confirmandoCheckoutDeuda, setConfirmandoCheckoutDeuda] = useState(false)
@@ -110,6 +111,7 @@ export function ReservaDetailPanel({
     const [errorCuenta, setErrorCuenta] = useState<string | null>(null)
     const secuenciaCuenta = useRef(0)
     const ultimaReservaIdRef = useRef<string | null>(null)
+    const prevSignalRef = useRef(refreshSignal)
 
     const cargarCuenta = useCallback(async (silencioso = false) => {
         const seq = ++secuenciaCuenta.current
@@ -141,6 +143,12 @@ export function ReservaDetailPanel({
         }
         void cargarCuenta(!cambioReserva)
     }, [reserva.id, reserva.totalEstancia, reserva.totalConsumo, reserva.fechaSalida, reserva.habitacionId, cargarCuenta])
+
+    useEffect(() => {
+        if (refreshSignal === prevSignalRef.current) return
+        prevSignalRef.current = refreshSignal
+        void cargarCuenta(true)
+    }, [refreshSignal, cargarCuenta])
 
     useEffect(() => () => {
         secuenciaCuenta.current += 1
@@ -302,7 +310,7 @@ export function ReservaDetailPanel({
     const spinnerCls = "w-3.5 h-3.5 border-2 border-white/30 border-t-white t-spin animate-spin"
 
     return (
-        <div className="w-full lg:w-72 flex-shrink-0 lg:border-l border-gray-100 glass-strong flex flex-col h-full max-h-[85vh] lg:max-h-full overflow-hidden">
+        <div className="w-full lg:w-72 flex-shrink-0 lg:border-l border-gray-100 glass-strong flex flex-col h-full max-h-[85dvh] lg:max-h-full overflow-hidden">
 
             <div className="px-5 py-4 border-b border-gray-100
                   flex items-center justify-between flex-shrink-0">
