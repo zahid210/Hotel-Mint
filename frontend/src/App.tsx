@@ -259,6 +259,8 @@ export default function App() {
 
   const esAdmin = rol === 'ADMIN'
   const esRecepcionista = rol === 'RECEPCIONISTA'
+  const navVisibles = NAV_ITEMS.filter(item => rolEfectivo ? item.roles.includes(rolEfectivo) : false)
+  const tieneSidebar = navVisibles.length > 1
   const montada = (id: Pagina) => paginaEfectiva === id || visitadas.has(id)
 
   return (
@@ -267,7 +269,7 @@ export default function App() {
         <div className="flex h-screen overflow-hidden">
 
           {/* Overlay oscuro del sidebar en móvil */}
-          {sidebarAbierto && (
+          {tieneSidebar && sidebarAbierto && (
               <div
                   aria-hidden="true"
                   className="lg:hidden fixed inset-0 z-30 animate-backdrop-enter"
@@ -275,7 +277,8 @@ export default function App() {
               />
           )}
 
-          {/* ── Sidebar ──────────────────────────────────────── */}
+          {/* ── Sidebar (solo roles con más de 1 módulo) ──────── */}
+          {tieneSidebar && (
           <aside className={[
             'w-60 flex-shrink-0 glass border-r shadow-none',
             'flex flex-col',
@@ -303,9 +306,7 @@ export default function App() {
                               text-gray-400 px-3 pt-2 pb-1">
                 Menú
               </div>
-              {NAV_ITEMS
-                  .filter(item => rolEfectivo ? item.roles.includes(rolEfectivo) : false)
-                  .map(item => {
+              {navVisibles.map(item => {
                     const on = paginaEfectiva === item.id
                     const Icon = item.icon
                     return (
@@ -360,21 +361,28 @@ export default function App() {
               </button>
             </div>
           </aside>
+          )}
 
           {/* ── Main ──────────────────────────────────────────── */}
           <main className="flex-1 flex flex-col overflow-hidden min-w-0">
             <header className="bg-white border-b border-gray-200
-                             px-5 lg:px-7 py-3.5 flex items-center justify-between flex-shrink-0 gap-3">
+                             px-4 lg:px-7 py-3.5 flex items-center justify-between flex-shrink-0 gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <button
-                    type="button"
-                    className="lg:hidden text-gray-500 hover:text-ink p-1 -ml-1 rounded-md"
-                    onClick={() => setSidebarAbierto(!sidebarAbierto)}
-                    aria-label={sidebarAbierto ? 'Cerrar menú' : 'Abrir menú'}
-                    aria-expanded={sidebarAbierto}
-                >
-                  <IconMenu className="w-5 h-5" />
-                </button>
+                {tieneSidebar ? (
+                  <button
+                      type="button"
+                      className="lg:hidden text-gray-500 hover:text-ink p-1 -ml-1 rounded-md"
+                      onClick={() => setSidebarAbierto(!sidebarAbierto)}
+                      aria-label={sidebarAbierto ? 'Cerrar menú' : 'Abrir menú'}
+                      aria-expanded={sidebarAbierto}
+                  >
+                    <IconMenu className="w-5 h-5" />
+                  </button>
+                ) : (
+                  <span className="text-[12px] font-semibold text-brand bg-brand-soft px-2 py-0.5 rounded-md flex-shrink-0">
+                    Hotel Mint
+                  </span>
+                )}
                 <h1
                     key={paginaEfectiva}
                     className="text-[17px] font-semibold tracking-tight text-ink truncate animate-fadeIn"
@@ -383,17 +391,34 @@ export default function App() {
                 </h1>
               </div>
 
-              <button
-                  type="button"
-                  onClick={toggle}
-                  aria-label="Cambiar tema"
-                  title="Cambiar tema"
-                  className="w-8 h-8 flex items-center justify-center rounded-md
-                             text-gray-500 hover:text-ink
-                             hover:bg-gray-100 transition-colors flex-shrink-0"
-              >
-                {esOscuro(tema) ? <IconSun className="w-4 h-4" /> : <IconMoon className="w-4 h-4" />}
-              </button>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {!tieneSidebar && (
+                  <>
+                    <span className="hidden sm:inline text-[12px] text-gray-500 font-medium truncate max-w-[140px]">
+                      {nombre}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => { void handleLogout() }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[12px] text-gray-500 hover:text-brand hover:bg-gray-100 transition-colors"
+                    >
+                      <IconLogOut className="w-3.5 h-3.5" />
+                      <span>Salir</span>
+                    </button>
+                  </>
+                )}
+                <button
+                    type="button"
+                    onClick={toggle}
+                    aria-label="Cambiar tema"
+                    title="Cambiar tema"
+                    className="w-8 h-8 flex items-center justify-center rounded-md
+                               text-gray-500 hover:text-ink
+                               hover:bg-gray-100 transition-colors flex-shrink-0"
+                >
+                  {esOscuro(tema) ? <IconSun className="w-4 h-4" /> : <IconMoon className="w-4 h-4" />}
+                </button>
+              </div>
             </header>
 
             <div className="flex-1 overflow-hidden p-4 lg:p-6">

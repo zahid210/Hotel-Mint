@@ -14,7 +14,8 @@ public record HabitacionResponseDTO(
         BigDecimal precioBaseTipo,
         BigDecimal precioPersonalizado,
         String     estado,
-        String     descripcion
+        String     descripcion,
+        String     notaMantenimiento
 ) {
     public static HabitacionResponseDTO from(Habitacion h) {
         return new HabitacionResponseDTO(
@@ -28,7 +29,8 @@ public record HabitacionResponseDTO(
                 h.getPrecioBaseTipo(),
                 h.getPrecioPersonalizado(),
                 h.getEstado().name(),
-                h.getDescripcion()
+                h.getDescripcion(),
+                h.getNotaMantenimiento()
         );
     }
 }

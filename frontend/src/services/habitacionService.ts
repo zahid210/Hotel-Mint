@@ -16,6 +16,7 @@ export interface Habitacion {
     precioPersonalizado: number | null
     estado:              EstadoHabitacion
     descripcion:         string | null
+    notaMantenimiento?:  string | null
 }
 
 export interface HabitacionForm {
@@ -37,20 +38,22 @@ export interface HabitacionLoteForm {
 }
 
 export interface HabitacionOperacion {
-    id:                 number
-    numero:             string
-    piso:               number
-    tipo:               TipoHabitacion
-    capacidad:          number
-    estado:             EstadoHabitacion
-    descripcion:        string | null
-    proximaEntrada:     string | null
-    horaProximaEntrada: string | null
-    entradaHoy:         boolean
-    salidaHoy:          boolean
-    excedida:           boolean
-    horaSalidaPrevista: string | null
-    prioridad:          PrioridadLimpieza
+    id:                      number
+    numero:                  string
+    piso:                    number
+    tipo:                    TipoHabitacion
+    capacidad:               number
+    estado:                  EstadoHabitacion
+    descripcion:             string | null
+    notaMantenimiento?:      string | null
+    proximaEntrada:          string | null
+    horaProximaEntrada:      string | null
+    huespedesProximaEntrada?: number | null
+    entradaHoy:              boolean
+    salidaHoy:               boolean
+    excedida:                boolean
+    horaSalidaPrevista:      string | null
+    prioridad:               PrioridadLimpieza
 }
 
 export const habitacionService = {
@@ -64,6 +67,8 @@ export const habitacionService = {
         api.put<Habitacion>(`/habitaciones/${id}`, data).then(r => r.data),
     eliminar: (id: number) =>
         api.delete(`/habitaciones/${id}`),
-    cambiarEstado: (id: number, estado: EstadoHabitacion | string) =>
-        api.patch<Habitacion>(`/habitaciones/${id}/estado`, undefined, { params: { estado } }).then(r => r.data),
+    cambiarEstado: (id: number, estado: EstadoHabitacion | string, motivo?: string) =>
+        api.patch<Habitacion>(`/habitaciones/${id}/estado`, undefined, {
+            params: { estado, motivo: motivo?.trim() || undefined },
+        }).then(r => r.data),
 }

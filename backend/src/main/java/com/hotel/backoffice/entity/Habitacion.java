@@ -39,6 +39,9 @@ public class Habitacion {
 
     private String descripcion;
 
+    @Column(name = "nota_mantenimiento", length = 255)
+    private String notaMantenimiento;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

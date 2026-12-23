@@ -761,6 +761,15 @@ export function HabitacionesPage({ onMensaje, onCambio, activa = true }: Props) 
                                                                 )}
                                                             </div>
 
+                                                            {h.estado === 'MANTENIMIENTO' && h.notaMantenimiento && (
+                                                                <p
+                                                                    title={h.notaMantenimiento}
+                                                                    className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/70 rounded px-1.5 py-0.5 mt-1.5 line-clamp-2"
+                                                                >
+                                                                    {h.notaMantenimiento}
+                                                                </p>
+                                                            )}
+
                                                             {h.descripcion && (
                                                                 <p className="text-[11px] text-gray-400 mt-1.5 line-clamp-1">
                                                                     {h.descripcion}

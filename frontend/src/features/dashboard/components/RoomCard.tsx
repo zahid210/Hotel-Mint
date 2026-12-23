@@ -112,6 +112,14 @@ export const RoomCard = memo(function RoomCard({
                     Sale hoy
                 </div>
             )}
+            {habitacion.estado === 'MANTENIMIENTO' && habitacion.notaMantenimiento && (
+                <div
+                    title={habitacion.notaMantenimiento}
+                    className="mt-1 text-[10px] text-amber-700 truncate"
+                >
+                    {habitacion.notaMantenimiento}
+                </div>
+            )}
 
             {esAccionLista && (
                 <button

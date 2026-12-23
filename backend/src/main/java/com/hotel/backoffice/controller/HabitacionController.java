@@ -41,8 +41,9 @@ public class HabitacionController {
     @PatchMapping("/{id}/estado")
     public ResponseEntity<HabitacionResponseDTO> cambiarEstado(
             @PathVariable Integer id,
-            @RequestParam String estado) {
-        return ResponseEntity.ok(service.cambiarEstado(id, estado));
+            @RequestParam String estado,
+            @RequestParam(required = false) String motivo) {
+        return ResponseEntity.ok(service.cambiarEstado(id, estado, motivo));
     }
 
     // ── Gestión de inventario: solo ADMIN ────────────────────

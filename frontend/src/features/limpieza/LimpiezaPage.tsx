@@ -8,10 +8,22 @@ import {
     type HabitacionOperacion,
     type EstadoHabitacion,
 } from '@/services/habitacionService'
-import { ToolbarActions, ErrorBanner, ConfirmModal } from '@/components/ui'
+import { Modal } from '@/components/Modal'
+import { ToolbarActions, ErrorBanner, FormActions } from '@/components/ui'
 import { IconCheck, IconArrowRight, IconAlertTriangle, IconSparkles } from '@/components/Icons'
 
 type Filtro = 'TODAS' | 'LIMPIEZA' | 'URGENTES' | 'SALIDAS_HOY' | 'MANTENIMIENTO' | 'LIBRE' | 'OCUPADA'
+
+const AUTO_REFRESH_MS = 45_000
+
+const MOTIVOS_RAPIDOS = [
+    'Fuga de agua',
+    'Baño / Ducha',
+    'Electricidad / TV',
+    'Cerradura / Puerta',
+    'Aire / Ventilador',
+    'Mobiliario / Cama',
+]
 
 interface Props {
     onMensaje: (msg: string) => void
@@ -36,6 +48,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
     const [busqueda,       setBusqueda]       = useState('')
     const [filtroPiso,     setFiltroPiso]     = useState<number | 'TODOS'>('TODOS')
     const [habAMantener,   setHabAMantener]   = useState<HabitacionOperacion | null>(null)
+    const [motivoMant,     setMotivoMant]     = useState('')
 
     const secuencia = useRef(0)
     const yaCargoRef = useRef(false)
@@ -80,7 +93,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
         prevActivaRef.current = activa
     }, [activa, cargar])
 
-    // Refresco silencioso cuando el personal vuelve a la pestaña del navegador
+    // Refresco silencioso al volver a la pestaña + intervalo automático cada 45s en pisos
     useEffect(() => {
         if (!activa) return
         const onVisibility = () => {
@@ -89,8 +102,16 @@ export const LimpiezaPage = memo(function LimpiezaPage({
             }
         }
         document.addEventListener('visibilitychange', onVisibility)
-        return () => document.removeEventListener('visibilitychange', onVisibility)
-    }, [activa, cargar])
+        const timer = window.setInterval(() => {
+            if (document.visibilityState === 'visible' && !habAMantener && yaCargoRef.current) {
+                void cargar(false)
+            }
+        }, AUTO_REFRESH_MS)
+        return () => {
+            document.removeEventListener('visibilitychange', onVisibility)
+            window.clearInterval(timer)
+        }
+    }, [activa, habAMantener, cargar])
 
     const stats = useMemo(() => ({
         limpieza:      habitaciones.filter(h => h.estado === 'LIMPIEZA').length,
@@ -129,7 +150,8 @@ export const LimpiezaPage = memo(function LimpiezaPage({
             return (
                 normalizarTexto(h.numero).includes(q) ||
                 normalizarTexto(h.tipo).includes(q) ||
-                normalizarTexto(`piso ${h.piso}`).includes(q)
+                normalizarTexto(`piso ${h.piso}`).includes(q) ||
+                normalizarTexto(h.notaMantenimiento).includes(q)
             )
         })
         return [...base].sort((a, b) =>
@@ -138,24 +160,40 @@ export const LimpiezaPage = memo(function LimpiezaPage({
         )
     }, [habitaciones, filtro, busqueda, filtroPiso])
 
+    // En vista Limpieza/Todas, destacar arriba las URGENTES para que nunca queden escondidas en pisos altos
+    const mostrarBloqueUrgentes = (filtro === 'LIMPIEZA' || filtro === 'TODAS')
+    const urgentesDestacadas = useMemo(
+        () => mostrarBloqueUrgentes
+            ? filtradas.filter(h => h.estado === 'LIMPIEZA' && h.prioridad === 'URGENTE')
+            : [],
+        [filtradas, mostrarBloqueUrgentes]
+    )
+    const restantesPorPiso = useMemo(() => {
+        if (urgentesDestacadas.length === 0) return filtradas
+        const idsUrgentes = new Set(urgentesDestacadas.map(h => h.id))
+        return filtradas.filter(h => !idsUrgentes.has(h.id))
+    }, [filtradas, urgentesDestacadas])
+
     const pisosConHabitaciones = useMemo(() =>
-        Array.from(new Set(filtradas.map(h => h.piso))).sort((a, b) => a - b),
-    [filtradas])
+        Array.from(new Set(restantesPorPiso.map(h => h.piso))).sort((a, b) => a - b),
+    [restantesPorPiso])
 
     const handleCambiarEstado = useCallback(async (
         hab: HabitacionOperacion,
         nuevoEstado: EstadoHabitacion,
-        mensajeExito: string
+        mensajeExito: string,
+        motivo?: string
     ) => {
         setProcesandoId(hab.id)
         try {
-            const actualizada = await habitacionService.cambiarEstado(hab.id, nuevoEstado)
+            const actualizada = await habitacionService.cambiarEstado(hab.id, nuevoEstado, motivo)
             setHabitaciones(prev =>
                 prev.map(item =>
                     item.id === hab.id
                         ? {
                             ...item,
                             estado: actualizada.estado,
+                            notaMantenimiento: actualizada.notaMantenimiento ?? null,
                             prioridad: actualizada.estado === 'LIMPIEZA' ? item.prioridad : 'NINGUNA',
                         }
                         : item
@@ -170,6 +208,27 @@ export const LimpiezaPage = memo(function LimpiezaPage({
             setProcesandoId(null)
         }
     }, [onMensaje, cargar])
+
+    const abrirModalMantenimiento = useCallback((hab: HabitacionOperacion) => {
+        setHabAMantener(hab)
+        setMotivoMant('')
+    }, [])
+
+    const confirmarMantenimiento = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!habAMantener) return
+        const objetivo = habAMantener
+        const motivo = motivoMant.trim()
+        setHabAMantener(null)
+        await handleCambiarEstado(
+            objetivo,
+            'MANTENIMIENTO',
+            motivo
+                ? `Hab. ${objetivo.numero} → Mantenimiento (${motivo})`
+                : `Hab. ${objetivo.numero} → Mantenimiento`,
+            motivo || undefined
+        )
+    }
 
     return (
         <div className="flex gap-5 h-full min-h-0">
@@ -208,9 +267,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                                     activo ? 'ring-2 ring-brand' : '',
                                 ].join(' ')}
                             >
-                                <div className="t-label mb-1">
-                                    {s.label}
-                                </div>
+                                <div className="t-label mb-1">{s.label}</div>
                                 <div className={`text-[20px] font-semibold leading-none font-mono tracking-tight
                                     ${activo ? 'text-brand' : s.color}`}>
                                     {s.value}
@@ -260,7 +317,7 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                         type="text"
                         value={busqueda}
                         onChange={e => setBusqueda(e.target.value)}
-                        placeholder="Buscar habitación o tipo..."
+                        placeholder="Buscar habitación, tipo o incidencia..."
                         aria-label="Buscar habitaciones en limpieza"
                         className="t-input flex-1 min-w-40"
                     />
@@ -279,105 +336,177 @@ export const LimpiezaPage = memo(function LimpiezaPage({
                     <ErrorBanner onRetry={() => void cargar(false)}>{error}</ErrorBanner>
                 )}
 
-                {/* ── Grid por pisos ────────────────────────────────── */}
+                {/* ── Contenido principal: Urgentes arriba + Grid por pisos ── */}
                 <div className="flex-1 min-h-0 overflow-y-auto space-y-6 px-1">
                     {!cargadoInicial ? (
-                        <div className="flex items-center justify-center h-48
-                            text-gray-400 text-[13px] gap-2">
-                            <span className="w-4 h-4 border-2 border-gray-200
-                                             border-t-apple t-spin animate-spin" />
+                        <div className="flex items-center justify-center h-48 text-gray-400 text-[13px] gap-2">
+                            <span className="w-4 h-4 border-2 border-gray-200 border-t-apple t-spin animate-spin" />
                             Cargando habitaciones...
                         </div>
-                    ) : pisosConHabitaciones.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-48
-                            text-gray-400 gap-2">
+                    ) : filtradas.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
                             <IconSparkles className="w-7 h-7 opacity-25" />
-                            <div className="text-[13px]">No hay habitaciones en este estado</div>
-                            <button
-                                type="button"
-                                onClick={() => { setFiltro('TODAS'); setBusqueda(''); setFiltroPiso('TODOS') }}
-                                className="text-apple text-[12px] font-medium hover:underline mt-1"
-                            >
-                                Ver todas
-                            </button>
+                            <div className="text-[13px]">
+                                {filtro === 'LIMPIEZA' && !busqueda && filtroPiso === 'TODOS'
+                                    ? 'Todo limpio — no hay habitaciones pendientes'
+                                    : 'No hay habitaciones en este estado'}
+                            </div>
+                            {(filtro !== 'TODAS' || busqueda || filtroPiso !== 'TODOS') && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setFiltro('TODAS'); setBusqueda(''); setFiltroPiso('TODOS') }}
+                                    className="text-apple text-[12px] font-medium hover:underline mt-1"
+                                >
+                                    Ver todas
+                                </button>
+                            )}
                         </div>
                     ) : (
-                        pisosConHabitaciones.map(piso => {
-                            const delPiso = filtradas.filter(h => h.piso === piso)
-                            return (
-                                <div key={piso}>
+                        <>
+                            {urgentesDestacadas.length > 0 && (
+                                <section>
                                     <div className="flex items-center gap-2 mb-3">
-                                        <span className="text-[11px] font-semibold text-gray-400
-                                                         uppercase tracking-wider">
-                                            Piso {piso}
+                                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-violet-600 uppercase tracking-wider">
+                                            <span className="w-2 h-2 t-dot bg-violet-500 animate-pulse" />
+                                            Prioridad inmediata — Entran hoy
                                         </span>
-                                        <span className="text-[11px] text-gray-300">
-                                            ({delPiso.length})
+                                        <span className="text-[11px] text-violet-400 font-mono">
+                                            ({urgentesDestacadas.length})
                                         </span>
-                                        <div className="flex-1 h-px bg-gray-200/60" />
+                                        <div className="flex-1 h-px bg-violet-200/70" />
                                     </div>
 
                                     <div
-                                        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}
+                                        style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))' }}
                                         className="grid gap-2.5"
                                     >
-                                        {delPiso.map(hab => (
+                                        {urgentesDestacadas.map(hab => (
                                             <LimpiezaRoomCard
                                                 key={hab.id}
                                                 habitacion={hab}
                                                 esSupervisor={esSupervisor}
                                                 procesando={procesandoId === hab.id}
+                                                mostrarPiso
                                                 onCambiarEstado={handleCambiarEstado}
-                                                onSolicitarMantenimiento={setHabAMantener}
+                                                onSolicitarMantenimiento={abrirModalMantenimiento}
                                             />
                                         ))}
                                     </div>
-                                </div>
-                            )
-                        })
+                                </section>
+                            )}
+
+                            {pisosConHabitaciones.map(piso => {
+                                const delPiso = restantesPorPiso.filter(h => h.piso === piso)
+                                return (
+                                    <div key={piso}>
+                                        <div className="flex items-center gap-2 mb-3">
+                                            <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
+                                                Piso {piso}
+                                            </span>
+                                            <span className="text-[11px] text-gray-300">
+                                                ({delPiso.length})
+                                            </span>
+                                            <div className="flex-1 h-px bg-gray-200/60" />
+                                        </div>
+
+                                        <div
+                                            style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(156px, 1fr))' }}
+                                            className="grid gap-2.5"
+                                        >
+                                            {delPiso.map(hab => (
+                                                <LimpiezaRoomCard
+                                                    key={hab.id}
+                                                    habitacion={hab}
+                                                    esSupervisor={esSupervisor}
+                                                    procesando={procesandoId === hab.id}
+                                                    onCambiarEstado={handleCambiarEstado}
+                                                    onSolicitarMantenimiento={abrirModalMantenimiento}
+                                                />
+                                            ))}
+                                        </div>
+                                    </div>
+                                )
+                            })}
+                        </>
                     )}
 
-                    {pisosConHabitaciones.length > 0 && (
+                    {filtradas.length > 0 && (
                         <p className="text-[11px] text-gray-300 text-center pb-2">
-                            Botón &ldquo;Lista&rdquo; = habitación limpiada y disponible
+                            Botón &ldquo;Lista&rdquo; = habitación limpiada y disponible · Actualización automática activa
                         </p>
                     )}
                 </div>
             </div>
 
-            <ConfirmModal
+            {/* ── Modal reportar mantenimiento con chips rápidos ──── */}
+            <Modal
                 abierto={habAMantener !== null}
-                titulo={habAMantener ? `Enviar Hab. ${habAMantener.numero} a mantenimiento` : 'Mantenimiento'}
-                mensaje={habAMantener
-                    ? `La habitación ${habAMantener.numero} quedará fuera de servicio y no podrá recibir reservas hasta volver a habilitarse.`
-                    : ''}
-                textoConfirmar="Sí, a mantenimiento"
-                peligro
-                procesando={habAMantener !== null && procesandoId === habAMantener.id}
-                onConfirmar={async () => {
-                    if (!habAMantener) return
-                    const objetivo = habAMantener
-                    setHabAMantener(null)
-                    await handleCambiarEstado(
-                        objetivo,
-                        'MANTENIMIENTO',
-                        `Hab. ${objetivo.numero} → Mantenimiento`
-                    )
-                }}
-                onCancelar={() => setHabAMantener(null)}
-            />
+                titulo={habAMantener ? `Reportar mantenimiento — Hab. ${habAMantener.numero}` : 'Reportar mantenimiento'}
+                onCerrar={() => setHabAMantener(null)}
+            >
+                <form noValidate onSubmit={e => void confirmarMantenimiento(e)} className="space-y-4">
+                    <p className="text-[12px] text-gray-500 leading-relaxed">
+                        La habitación quedará fuera de servicio hasta que se resuelva la incidencia. Selecciona o describe qué ocurrió para avisar a recepción:
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5">
+                        {MOTIVOS_RAPIDOS.map(m => {
+                            const seleccionado = motivoMant === m
+                            return (
+                                <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setMotivoMant(seleccionado ? '' : m)}
+                                    className={`px-2.5 py-1.5 rounded-md text-[12px] font-medium border transition-colors ${
+                                        seleccionado
+                                            ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    {m}
+                                </button>
+                            )
+                        })}
+                    </div>
+
+                    <div>
+                        <label htmlFor="mant-motivo" className="t-label">
+                            Detalle del problema (opcional)
+                        </label>
+                        <input
+                            id="mant-motivo"
+                            type="text"
+                            maxLength={255}
+                            value={motivoMant}
+                            onChange={e => setMotivoMant(e.target.value)}
+                            placeholder="Ej. Ducha sin agua caliente, control de TV..."
+                            className="t-input"
+                        />
+                    </div>
+
+                    <FormActions
+                        onCancelar={() => setHabAMantener(null)}
+                        guardando={habAMantener !== null && procesandoId === habAMantener.id}
+                        texto="Enviar a mantenimiento"
+                        textoGuardando="Enviando..."
+                        submit
+                    />
+                </form>
+            </Modal>
         </div>
     )
 })
 
 interface CardProps {
-    habitacion:      HabitacionOperacion
-    esSupervisor:    boolean
-    procesando:      boolean
-    onCambiarEstado: (
+    habitacion:               HabitacionOperacion
+    esSupervisor:             boolean
+    procesando:               boolean
+    mostrarPiso?:             boolean
+    onCambiarEstado:          (
         hab: HabitacionOperacion,
         estado: EstadoHabitacion,
-        mensaje: string
+        mensaje: string,
+        motivo?: string
     ) => Promise<void>
     onSolicitarMantenimiento: (hab: HabitacionOperacion) => void
 }
@@ -386,6 +515,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
     habitacion,
     esSupervisor,
     procesando,
+    mostrarPiso = false,
     onCambiarEstado,
     onSolicitarMantenimiento,
 }: CardProps) {
@@ -397,9 +527,9 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
         !habitacion.excedida
 
     const bgFinal    = habitacion.excedida ? 'bg-amber-50/80' : cfg.bg
-    const dotFinal   = habitacion.excedida ? 'bg-amber-500'    : cfg.dot
-    const textFinal  = habitacion.excedida ? 'text-amber-700'  : cfg.text
-    const labelFinal = habitacion.excedida ? 'Excedida'        : cfg.label
+    const dotFinal   = habitacion.excedida ? 'bg-amber-500'   : cfg.dot
+    const textFinal  = habitacion.excedida ? 'text-amber-700' : cfg.text
+    const labelFinal = habitacion.excedida ? 'Excedida'       : cfg.label
 
     const bordeEstado = habitacion.excedida
         ? 'border-amber-300/60'
@@ -410,7 +540,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                 : cfg.border
 
     const estilos = [
-        'relative border p-3.5 rounded-xl select-none text-left overflow-hidden',
+        'relative border p-3.5 rounded-xl select-none text-left overflow-hidden flex flex-col justify-between',
         'transition-[border-color,box-shadow] duration-200 ease-out',
         bgFinal,
         'shadow-card',
@@ -424,10 +554,10 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
     const horaSalida = habitacion.horaSalidaPrevista
         ? habitacion.horaSalidaPrevista.slice(0, 5)
         : null
+    const huespProx = habitacion.huespedesProximaEntrada
 
     return (
         <div className={estilos}>
-            {/* Franja superior según estado */}
             {habitacion.excedida && (
                 <div className="absolute top-0 inset-x-0 h-[3px] bg-amber-400" />
             )}
@@ -438,56 +568,76 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                 <div className="absolute top-0 inset-x-0 h-[3px] bg-orange-400" />
             )}
 
-            <div className="font-semibold text-[15px] leading-none text-ink tracking-tight">
-                {habitacion.numero}
+            <div>
+                <div className="flex items-baseline justify-between gap-1.5">
+                    <div className="font-semibold text-[15px] leading-none text-ink tracking-tight">
+                        {habitacion.numero}
+                    </div>
+                    {mostrarPiso && (
+                        <span className="text-[10px] font-mono text-gray-400">
+                            Piso {habitacion.piso}
+                        </span>
+                    )}
+                </div>
+
+                <div className="text-[11px] text-gray-400 mt-1 leading-none truncate">
+                    {habitacion.tipo} · {habitacion.capacidad} pers.
+                </div>
+
+                <div className={`inline-flex items-start gap-1.5 mt-2
+                            text-[11px] font-medium leading-tight ${textFinal}`}>
+                    <span className={`w-1.5 h-1.5 t-dot flex-shrink-0 mt-0.5 ${dotFinal}`} />
+                    <span className="break-words">{labelFinal}</span>
+                </div>
+
+                {habitacion.estado !== 'OCUPADA' && habitacion.entradaHoy && (
+                    <div className="mt-1 text-[11px] font-semibold text-violet-600">
+                        Entrada hoy{horaEntrada ? ` · ${horaEntrada}` : ''}
+                        {huespProx ? ` · ${huespProx} huésp.` : ''}
+                    </div>
+                )}
+
+                {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.prioridad === 'ALTA' && (
+                    <div className="mt-1 text-[11px] font-semibold text-blue-600">
+                        Entra mañana{huespProx ? ` · ${huespProx} huésp.` : ''}
+                    </div>
+                )}
+
+                {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.prioridad !== 'ALTA' && habitacion.proximaEntrada && (
+                    <div className="mt-1 text-[11px] text-gray-500 truncate leading-tight">
+                        Próx. {formatFecha(habitacion.proximaEntrada)}
+                        {huespProx ? ` · ${huespProx}p` : ''}
+                    </div>
+                )}
+
+                {habitacion.excedida && (
+                    <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600">
+                        <IconAlertTriangle className="w-3 h-3 flex-shrink-0" />
+                        Superó fecha de salida
+                    </div>
+                )}
+
+                {!habitacion.excedida && saleHoy && (
+                    <div className="mt-1 text-[11px] font-semibold text-orange-500">
+                        Sale hoy{horaSalida ? ` · ${horaSalida}` : ''}
+                    </div>
+                )}
+
+                {habitacion.estado === 'MANTENIMIENTO' && habitacion.notaMantenimiento && (
+                    <div className="mt-1.5 px-2 py-1 rounded bg-amber-100/80 border border-amber-200 text-[10px] text-amber-800 leading-snug break-words">
+                        {habitacion.notaMantenimiento}
+                    </div>
+                )}
+
+                {habitacion.descripcion && habitacion.estado !== 'MANTENIMIENTO' && (
+                    <div className="mt-1 text-[10px] text-gray-400 truncate" title={habitacion.descripcion}>
+                        {habitacion.descripcion}
+                    </div>
+                )}
             </div>
-
-            <div className="text-[11px] text-gray-400 mt-1 leading-none truncate">
-                {habitacion.tipo} · {habitacion.capacidad} pers.
-            </div>
-
-            <div className={`inline-flex items-start gap-1.5 mt-2
-                        text-[11px] font-medium leading-tight ${textFinal}`}>
-                <span className={`w-1.5 h-1.5 t-dot flex-shrink-0
-                          mt-0.5 ${dotFinal}`} />
-                <span className="break-words">
-                    {labelFinal}
-                </span>
-            </div>
-
-            {habitacion.estado !== 'OCUPADA' && habitacion.entradaHoy && (
-                <div className="mt-1 text-[11px] font-semibold text-violet-600">
-                    Entrada hoy{horaEntrada ? ` · ${horaEntrada}` : ''}
-                </div>
-            )}
-
-            {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.prioridad === 'ALTA' && (
-                <div className="mt-1 text-[11px] font-semibold text-blue-600">
-                    Prioridad alta · Entra mañana
-                </div>
-            )}
-
-            {habitacion.estado !== 'OCUPADA' && !habitacion.entradaHoy && habitacion.prioridad !== 'ALTA' && habitacion.proximaEntrada && (
-                <div className="mt-1 text-[11px] text-gray-500 truncate leading-tight">
-                    Próx. {formatFecha(habitacion.proximaEntrada)}
-                </div>
-            )}
-
-            {habitacion.excedida && (
-                <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600">
-                    <IconAlertTriangle className="w-3 h-3 flex-shrink-0" />
-                    Superó fecha de salida
-                </div>
-            )}
-
-            {!habitacion.excedida && saleHoy && (
-                <div className="mt-1 text-[11px] font-semibold text-orange-500">
-                    Sale hoy{horaSalida ? ` · ${horaSalida}` : ''}
-                </div>
-            )}
 
             {habitacion.estado === 'LIMPIEZA' && (
-                <div className="mt-2.5 flex flex-col gap-1">
+                <div className="mt-2.5 flex flex-col gap-1.5">
                     <button
                         type="button"
                         disabled={procesando}
@@ -496,24 +646,24 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                             'LIBRE',
                             `Hab. ${habitacion.numero} lista y disponible`
                         )}
-                        className="w-full py-1.5 inline-flex items-center justify-center gap-1
-                         text-[11px] font-medium text-brand
+                        className="w-full py-2 inline-flex items-center justify-center gap-1
+                         text-[12px] font-medium text-brand
                          border border-brand/25 rounded-md bg-white
                          hover:bg-brand-soft active:scale-[0.98] transition-[background-color,transform] duration-200 ease-out
                          focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/30
                          disabled:opacity-40"
                     >
-                        <IconCheck className="w-3 h-3" />
+                        <IconCheck className="w-3.5 h-3.5" />
                         Lista
                     </button>
                     <button
                         type="button"
                         disabled={procesando}
                         onClick={() => onSolicitarMantenimiento(habitacion)}
-                        className="w-full py-0.5 text-[10px] text-gray-400
+                        className="w-full py-1 text-[11px] text-gray-400
                          hover:text-amber-600 transition-colors disabled:opacity-40"
                     >
-                        Mantenimiento
+                        Reportar falla
                     </button>
                 </div>
             )}
@@ -582,7 +732,7 @@ const LimpiezaRoomCard = memo(function LimpiezaRoomCard({
                         className="w-full py-0.5 text-[10px] text-gray-400
                          hover:text-amber-600 transition-colors disabled:opacity-40"
                     >
-                        Mantenimiento
+                        Reportar falla
                     </button>
                 </div>
             )}

@@ -112,6 +112,7 @@ public class HabitacionService {
 
             LocalDate proximaEntrada = siguienteConfirmada != null ? siguienteConfirmada.getFechaEntrada() : null;
             LocalTime horaProximaEntrada = siguienteConfirmada != null ? siguienteConfirmada.getHoraEntradaAcordada() : null;
+            Short huespedesProximaEntrada = siguienteConfirmada != null ? siguienteConfirmada.getNumHuespedes() : null;
             boolean entradaHoy = proximaEntrada != null && !proximaEntrada.isAfter(hoy);
 
             boolean salidaHoy = enCheckIn != null
@@ -137,6 +138,7 @@ public class HabitacionService {
                     h,
                     proximaEntrada,
                     horaProximaEntrada,
+                    huespedesProximaEntrada,
                     entradaHoy,
                     salidaHoy,
                     excedida,
@@ -149,6 +151,12 @@ public class HabitacionService {
     @Transactional
     @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true)
     public HabitacionResponseDTO cambiarEstado(Integer id, String nuevoEstado) {
+        return cambiarEstado(id, nuevoEstado, null);
+    }
+
+    @Transactional
+    @CacheEvict(value = CacheConfig.CACHE_HABITACIONES, allEntries = true)
+    public HabitacionResponseDTO cambiarEstado(Integer id, String nuevoEstado, String motivo) {
         Habitacion h = repo.findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Habitación no encontrada: " + id));
 
@@ -211,9 +219,20 @@ public class HabitacionService {
         }
 
         h.setEstado(destino);
+        String nota = null;
+        if (destino == EstadoHabitacion.MANTENIMIENTO) {
+            if (motivo != null && !motivo.isBlank()) {
+                String limpio = motivo.trim();
+                nota = limpio.length() <= 255 ? limpio : limpio.substring(0, 255);
+            }
+            h.setNotaMantenimiento(nota);
+        } else {
+            h.setNotaMantenimiento(null);
+        }
         repo.save(h);
         auditoriaService.registrar("CAMBIO_ESTADO", "Habitacion", h.getId(),
-                "Habitación " + h.getNumero() + " cambió de estado " + actual + " a " + destino);
+                "Habitación " + h.getNumero() + " cambió de estado " + actual + " a " + destino
+                        + (nota != null ? " — Motivo: " + nota : ""));
         return HabitacionResponseDTO.from(h);
     }
 
